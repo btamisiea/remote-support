@@ -357,7 +357,7 @@ func session(conn *websocket.Conn) error {
 		}
 	}()
 
-	ticker := time.NewTicker(200 * time.Millisecond)
+	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
 	bounds := screenshot.GetDisplayBounds(0)
 	for {
