@@ -49,6 +49,16 @@ warn on first run; a trusted signature is required for those to clear.
    back to the user's machine. Codes expire after 10 minutes and are single-use.
 5. Every login, claim and viewer connect/disconnect is appended to the audit log.
 
+## One-click launcher (Windows)
+
+`deploy/windows/install.ps1` registers a per-user `remotesupport://` protocol
+handler (no administrator rights): it writes `start-agent.ps1` under
+`%LOCALAPPDATA%\RemoteSupport` and one `HKCU\Software\Classes\remotesupport`
+key. The support page's **Launch support agent** button then starts the agent
+directly, with no download and no SmartScreen prompt; the launcher re-verifies
+the agent's SHA-256 every run. `uninstall.ps1` removes both. Without the handler
+the button falls back to the PowerShell instructions page.
+
 ## File transfer (technician → user)
 
 The viewer's **Send file** button uploads a file (100 MB limit, 256 KB chunks,

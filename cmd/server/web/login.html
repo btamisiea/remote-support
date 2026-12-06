@@ -30,6 +30,9 @@
  .nodl[open]{border-color:#58a6ff}
  .nodl summary{cursor:pointer;font-weight:600;color:#e6edf3}
  .altline{margin-top:10px;font-size:12px;color:#9aa4b2}
+ .row2{display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap}
+ .btn.ghost{background:#21262d;border:1px solid #2a2f3a;color:#e6edf3}
+ .meta-link{font-size:12px}
  .nodl .hint{font-size:12px;margin:8px 0}
  .nodl pre{background:#0d1117;border:1px solid #2a2f3a;border-radius:6px;padding:10px;
    font-size:11.5px;line-height:1.45;white-space:pre-wrap;word-break:break-all;color:#e6edf3}
@@ -64,6 +67,10 @@
        No account and no installation required.</p>
     <a class="btn" href="/download/agent.exe">Download support agent</a>
     <div class="meta" id="detected">Detecting your platform…</div>
+    <div class="row2">
+      <a class="btn ghost" id="launch" href="remotesupport://start">Launch support agent</a>
+      <a class="meta-link" href="/install">set up one-click launch</a>
+    </div>
     <div class="altline">Download will ask for “More info → Run anyway” because it is unsigned.
     Use the PowerShell option below to avoid that prompt.</div>
     <details class="nodl">
@@ -100,6 +107,19 @@
 </div>
 </main>
 <script>
+ // If the protocol handler is not installed the browser stays on this page;
+ // point that visitor at the one-time setup instead of leaving a dead click.
+ let launched = false;
+ window.addEventListener("blur", () => { launched = true; });
+ document.addEventListener("click", ev => {
+   const a = ev.target.closest("a#launch"); if (!a) return;
+   launched = false;
+   setTimeout(() => {
+     // A working handler starts the agent and the window loses focus/tab
+     // becomes hidden. If neither happened, the protocol is not installed.
+     if (!launched && !document.hidden) window.location.href = "/install";
+   }, 2000);
+ });
  if (new URLSearchParams(location.search).has("error")) document.getElementById("err").classList.add("show");
 
  // "Run without downloading": the browser marks files it saves (Mark-of-the-Web),

@@ -245,6 +245,10 @@ func main() {
 	st := newStore()
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("/install", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		serveFile(w, "web/install.html")
+	})
 	mux.HandleFunc("/powershell", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		serveFile(w, "web/powershell.html")
@@ -277,6 +281,8 @@ func main() {
 		"agent-macos-arm64": {"agent-macos-arm64", "RemoteSupport-Agent-macos-arm64"},
 		"agent-linux-amd64": {"agent-linux-amd64", "RemoteSupport-Agent-linux-amd64"},
 		"agent-linux-arm64": {"agent-linux-arm64", "RemoteSupport-Agent-linux-arm64"},
+		"install.ps1":       {"windows-install.ps1", "RemoteSupport-Install.ps1"},
+		"uninstall.ps1":     {"windows-uninstall.ps1", "RemoteSupport-Uninstall.ps1"},
 	}
 	mux.HandleFunc("/download/", func(w http.ResponseWriter, r *http.Request) {
 		name := strings.TrimPrefix(r.URL.Path, "/download/")
@@ -295,6 +301,8 @@ func main() {
 		w.Header().Set("Content-Disposition", "attachment; filename=\""+b.save+"\"")
 		if strings.HasSuffix(b.file, ".exe") {
 			w.Header().Set("Content-Type", "application/vnd.microsoft.portable-executable")
+		} else if strings.HasSuffix(b.file, ".ps1") {
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		} else {
 			w.Header().Set("Content-Type", "application/octet-stream")
 		}
