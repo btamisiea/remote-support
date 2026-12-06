@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Remote support — run without saving</title>
+<style>
+ body{font:15px/1.6 system-ui,sans-serif;background:#0d1117;color:#e6edf3;margin:0;
+      padding:28px 16px}
+ main{max-width:760px;margin:0 auto;background:#161b22;border:1px solid #2a2f3a;
+      border-radius:12px;padding:26px}
+ h1{font-size:20px;margin:0 0 6px}
+ p{color:#c9d1d9;font-size:13.5px;margin:0 0 14px}
+ ol{font-size:13.5px;color:#c9d1d9;padding-left:20px}
+ li{margin:6px 0}
+ code,kbd{font-family:ui-monospace,monospace;font-size:12.5px;background:#0d1117;
+      border:1px solid #2a2f3a;border-radius:4px;padding:1px 5px}
+ pre{background:#0d1117;border:1px solid #2a2f3a;border-radius:8px;padding:14px;
+     font-size:12px;line-height:1.5;white-space:pre-wrap;word-break:break-all;color:#e6edf3}
+ .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}
+ button{background:#238636;border:0;border-radius:6px;color:#fff;padding:10px 16px;
+        font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
+ button.ghost{background:#21262d;border:1px solid #2a2f3a;font-weight:400}
+ .ok{color:#3fb950;font-size:12.5px}
+ .note{color:#9aa4b2;font-size:12.5px;margin-top:16px}
+ a{color:#58a6ff}
+</style></head><body><main>
+<h1>Run the agent without saving it</h1>
+<p>Windows blocks saved downloads from unsigned publishers with a “More info → Run anyway”
+prompt. Fetching the agent with PowerShell skips that: the file is created without the
+“downloaded from the internet” mark, and its SHA-256 is checked before it starts.</p>
+
+<ol>
+  <li>Click <b>Copy command</b> below.</li>
+  <li>Open <b>Windows PowerShell</b> (Start menu, or press <kbd>Win</kbd>+<kbd>X</kbd> and choose Terminal / Windows PowerShell).</li>
+  <li>Paste with <kbd>Ctrl</kbd>+<kbd>V</kbd> and press <kbd>Enter</kbd>.</li>
+</ol>
+
+<pre id="cmd">Loading command…</pre>
+<div class="row">
+  <button id="copy">Copy command</button>
+  <button class="ghost" id="download">Download the .exe instead</button>
+  <span class="ok" id="note"></span>
+</div>
+
+<p class="note">Nothing is installed. The agent runs from your temp folder, shows a one-time
+code, and exits on its own when the support session ends. Prefer the regular download?
+Expect the “More info → Run anyway” prompt, because the file is not code-signed yet.</p>
+</main>
+<script>
+const note=document.getElementById("note");
+let cmd="";
+fetch("/download/agent.exe.sha256",{cache:"no-store"}).then(r=>r.text()).then(t=>{
+  const hash=t.trim().split(/\s+/)[0];
+  cmd='$u="https://'+location.host+'/download/agent.exe"; $h="'+hash+'";\n'+
+      '$p="$env:TEMP\\RemoteSupport-Agent.exe";\n'+
+      'Invoke-WebRequest $u -OutFile $p;\n'+
+      'if ((Get-FileHash $p -Algorithm SHA256).Hash -ne $h) { throw "checksum mismatch" };\n'+
+      'Start-Process $p';
+  document.getElementById("cmd").textContent=cmd;
+}).catch(()=>{document.getElementById("cmd").textContent="Could not load the checksum — use the download button.";});
+document.getElementById("copy").onclick=async()=>{
+  if(!cmd) return;
+  try{ await navigator.clipboard.writeText(cmd); note.textContent="Copied — paste into PowerShell"; }
+  catch(e){
+    const r=document.createRange(); r.selectNodeContents(document.getElementById("cmd"));
+    const s=getSelection(); s.removeAllRanges(); s.addRange(r);
+    note.textContent="Selected — press Ctrl+C";
+  }
+  setTimeout(()=>note.textContent="",3000);
+};
+document.getElementById("download").onclick=()=>location.href="/download/agent.exe";
+</script></body></html>

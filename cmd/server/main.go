@@ -245,7 +245,12 @@ func main() {
 	st := newStore()
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("/powershell", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		serveFile(w, "web/powershell.html")
+	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
 		if r.URL.Path != "/" {
 			http.NotFound(w, r)
 			return
