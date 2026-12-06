@@ -31,7 +31,7 @@ prompt. Fetching the agent with PowerShell skips that: the file is created witho
 <ol>
   <li>Click <b>Copy command</b> below.</li>
   <li>Open <b>Windows PowerShell</b> (Start menu, or press <kbd>Win</kbd>+<kbd>X</kbd> and choose Terminal / Windows PowerShell).</li>
-  <li>Paste with <kbd>Ctrl</kbd>+<kbd>V</kbd> and press <kbd>Enter</kbd>.</li>
+  <li>Paste with <kbd>Ctrl</kbd>+<kbd>V</kbd>, then press <kbd>Enter</kbd> to run it — the agent starts and opens its code page.</li>
 </ol>
 
 <pre id="cmd">Loading command…</pre>
@@ -50,16 +50,18 @@ const note=document.getElementById("note");
 let cmd="";
 fetch("/download/agent.exe.sha256",{cache:"no-store"}).then(r=>r.text()).then(t=>{
   const hash=t.trim().split(/\s+/)[0];
-  cmd='$u="https://'+location.host+'/download/agent.exe"; $h="'+hash+'";\n'+
-      '$p="$env:TEMP\\RemoteSupport-Agent.exe";\n'+
-      'Invoke-WebRequest $u -OutFile $p;\n'+
-      'if ((Get-FileHash $p -Algorithm SHA256).Hash -ne $h) { throw "checksum mismatch" };\n'+
+  // One line on purpose: a pasted multi-line block waits in the console until
+  // the operator presses Enter an extra time. This runs with a single Enter.
+  cmd='$u="https://'+location.host+'/download/agent.exe"; $h="'+hash+'"; '+
+      '$p="$env:TEMP\\RemoteSupport-Agent.exe"; '+
+      'Invoke-WebRequest $u -OutFile $p; '+
+      'if ((Get-FileHash $p -Algorithm SHA256).Hash -ne $h) { throw "checksum mismatch" }; '+
       'Start-Process $p';
   document.getElementById("cmd").textContent=cmd;
 }).catch(()=>{document.getElementById("cmd").textContent="Could not load the checksum — use the download button.";});
 document.getElementById("copy").onclick=async()=>{
   if(!cmd) return;
-  try{ await navigator.clipboard.writeText(cmd); note.textContent="Copied — paste into PowerShell"; }
+  try{ await navigator.clipboard.writeText(cmd + "\r\n"); note.textContent="Copied — paste into PowerShell and press Enter"; }
   catch(e){
     const r=document.createRange(); r.selectNodeContents(document.getElementById("cmd"));
     const s=getSelection(); s.removeAllRanges(); s.addRange(r);

@@ -68,7 +68,7 @@
     Use the PowerShell option below to avoid that prompt.</div>
     <details class="nodl">
       <summary id="nodlsummary">Windows shows “More info” on the download? Run it without saving instead</summary>
-      <p class="hint">Paste this into PowerShell and press Enter. The agent starts from your temp
+      <p class="hint">Paste this into PowerShell, press Enter, and the agent starts from your temp
       folder and the hash is verified before it runs. Nothing is installed.</p>
       <pre id="pscmd">Loading command…</pre>
       <button type="button" class="copycmd" id="copycmd">Copy command</button>
@@ -126,8 +126,8 @@
    btn.addEventListener("click", async () => {
      if (!cmd) return;
      try {
-       await navigator.clipboard.writeText(cmd);
-       note.textContent = "Copied";
+       await navigator.clipboard.writeText(cmd + "\r\n");
+       note.textContent = "Copied — paste and press Enter";
      } catch (e) {
        const r = document.createRange(); r.selectNodeContents(pre);
        const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
