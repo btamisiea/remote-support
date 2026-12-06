@@ -73,6 +73,40 @@ func TestFileSinkStreamsChunksAndAvoidsOverwrite(t *testing.T) {
 	}
 }
 
+func TestSafeNameReservedDevices(t *testing.T) {
+	cases := map[string]string{
+		"nul.txt":    "_nul.txt",
+		"CON":        "_CON",
+		"com1.log":   "_com1.log",
+		"LPT9":       "_LPT9",
+		"evil.exe.":  "evil.exe",
+		"normal.txt": "normal.txt",
+	}
+	for in, want := range cases {
+		if got := safeName(in); got != want {
+			t.Errorf("safeName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestFileSinkEnforcesSizeLimit(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	old := maxTransfer
+	maxTransfer = 8
+	defer func() { maxTransfer = old }()
+
+	s := &fileSink{}
+	if err := s.start("big.bin"); err != nil {
+		t.Fatal(err)
+	}
+	chunk := base64.StdEncoding.EncodeToString([]byte("0123456789"))
+	if _, _, err := s.write(chunk, true); err == nil {
+		t.Fatal("expected the size limit to reject the chunk")
+	}
+	s.abort()
+}
+
 func TestFileSinkRejectsTraversal(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)

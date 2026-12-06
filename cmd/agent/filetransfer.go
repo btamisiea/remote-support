@@ -10,6 +10,18 @@ import (
 	"sync"
 )
 
+// maxTransfer caps a single upload so a modified viewer cannot fill the disk.
+var maxTransfer int64 = 100 << 20
+
+// windowsReserved are device names that OpenFile routes to a device, not a file.
+var windowsReserved = map[string]bool{
+	"CON": true, "PRN": true, "AUX": true, "NUL": true,
+	"COM1": true, "COM2": true, "COM3": true, "COM4": true, "COM5": true,
+	"COM6": true, "COM7": true, "COM8": true, "COM9": true,
+	"LPT1": true, "LPT2": true, "LPT3": true, "LPT4": true, "LPT5": true,
+	"LPT6": true, "LPT7": true, "LPT8": true, "LPT9": true,
+}
+
 // fileSink writes a technician-uploaded file to the user's Downloads folder.
 // Blobs arrive as base64 chunks in text frames; the final chunk has done=true.
 type fileSink struct {
@@ -48,11 +60,26 @@ func safeName(name string) string {
 		return r
 	}, name)
 	name = strings.TrimSpace(name)
+	// Windows strips trailing dots and spaces from names.
+	name = strings.TrimRight(name, " .")
 	if name == "" || name == "." || name == ".." {
 		name = "received-file"
 	}
+	// A device name stays reserved with any extension (nul.txt hits the device).
+	stem := name
+	if i := strings.IndexByte(stem, '.'); i >= 0 {
+		stem = stem[:i]
+	}
+	if windowsReserved[strings.ToUpper(stem)] {
+		name = "_" + name
+	}
+	// Truncate on a rune boundary so multi-byte names stay valid.
 	if len(name) > 180 {
-		name = name[:180]
+		runes := []rune(name)
+		if len(runes) > 180 {
+			runes = runes[:180]
+		}
+		name = string(runes)
 	}
 	return name
 }
@@ -101,6 +128,9 @@ func (s *fileSink) write(data string, done bool) (path string, n int64, err erro
 	raw, err := base64.StdEncoding.DecodeString(data)
 	if err != nil {
 		return "", s.written, err
+	}
+	if s.written+int64(len(raw)) > maxTransfer {
+		return "", s.written, errors.New("file exceeds the 100 MB limit")
 	}
 	if _, err := s.f.Write(raw); err != nil {
 		return "", s.written, err

@@ -37,7 +37,7 @@
 const codeEl=document.getElementById("code"), goEl=document.getElementById("go"),
       statusEl=document.getElementById("status"), stage=document.getElementById("stage"),
       canvas=document.getElementById("screen"), ctx=canvas.getContext("2d");
-let ws=null, code=null, lastFromUser="";
+let ws=null, code=null, lastFromUser="", fileAbort=false;
 const sendClipBtn=document.getElementById("sendclip"), getClipBtn=document.getElementById("getclip"),
       sendFileBtn=document.getElementById("sendfile"), fileInput=document.getElementById("fileinput");
 
@@ -69,6 +69,7 @@ function openViewer(){
       try{
         const m=JSON.parse(ev.data);
         if(m.t==="file"){
+          if(!m.ok) fileAbort=true;
           say(m.ok ? ("File saved on the user's machine: "+m.path) : ("File transfer failed: "+(m.error||"unknown error")),
               m.ok ? "ok" : "err");
           return;
@@ -151,16 +152,19 @@ fileInput.addEventListener("change", async ()=>{
   const f=fileInput.files[0]; fileInput.value="";
   if(!f) return;
   if(f.size > 100*1024*1024){ say("File is larger than the 100 MB limit.","err"); return; }
-  sendFileBtn.disabled=true;
+  sendFileBtn.disabled=true; fileAbort=false;
   try{
     const CHUNK=256*1024;
     for(let off=0; off<f.size; off+=CHUNK){
+      if(fileAbort || !ws || ws.readyState!==1){ say("File transfer aborted.","err"); break; }
+      // Do not queue the whole file in memory: wait for the socket to drain.
+      while(ws.bufferedAmount > 4*1024*1024){ await new Promise(r=>setTimeout(r,60)); }
       const buf=await f.slice(off, off+CHUNK).arrayBuffer();
       const done = off+CHUNK >= f.size;
-      send({t:"file", name:f.name, data:toBase64(new Uint8Array(buf)), done:done});
+      send({t:"file", name:f.name, data:toBase64(new Uint8Array(buf)), done:done, start:off===0});
       say("Sending "+f.name+"… "+Math.min(100, Math.round((off+CHUNK)/f.size*100))+"%","ok");
     }
-    if(f.size===0) send({t:"file", name:f.name, data:"", done:true});
+    if(f.size===0) send({t:"file", name:f.name, data:"", done:true, start:true});
     say("Sent "+f.name+" — waiting for the user's machine to confirm.","ok");
   }catch(e){ say("File transfer failed: "+e,"err"); }
   finally{ sendFileBtn.disabled=false; }

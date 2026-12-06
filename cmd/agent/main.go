@@ -169,6 +169,8 @@ func session(conn *websocket.Conn) error {
 	done := make(chan struct{})
 	var once sync.Once
 	stop := func() { once.Do(func() { close(done) }) }
+	// Never leave a half-written file or an open handle behind.
+	defer sink.abort()
 
 	// Clipboard sync, only while a viewer is attached.
 	go func() {
@@ -246,12 +248,23 @@ func session(conn *websocket.Conn) error {
 					}
 				}
 			case "file":
-				if !viewing.Load() {
-					break
-				}
 				name, _ := msg["name"].(string)
 				data, _ := msg["data"].(string)
 				done, _ := msg["done"].(bool)
+				start, _ := msg["start"].(bool)
+				if !viewing.Load() {
+					ack, _ := json.Marshal(map[string]any{"t": "file", "ok": false, "error": "no active session"})
+					conn.WriteMessage(websocket.TextMessage, ack)
+					break
+				}
+				// Only the first chunk of a transfer may open the sink; a chunk
+				// arriving after an abort is reported, never silently restarted
+				// as a second (truncated) file.
+				if sink.f == nil && !start {
+					ack, _ := json.Marshal(map[string]any{"t": "file", "ok": false, "error": "no transfer in progress"})
+					conn.WriteMessage(websocket.TextMessage, ack)
+					break
+				}
 				if sink.f == nil {
 					if err := sink.start(name); err != nil {
 						ack, _ := json.Marshal(map[string]any{"t": "file", "ok": false, "error": err.Error()})

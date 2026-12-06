@@ -352,6 +352,8 @@ func handleAgent(st *store, w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
+	// A single frame is a chunk or a JPEG screenshot; 16 MB bounds memory.
+	conn.SetReadLimit(16 << 20)
 	// First frame: {"code": "123456", "host": "..."}
 	conn.SetReadDeadline(time.Now().Add(15 * time.Second))
 	_, msg, err := conn.ReadMessage()
@@ -413,6 +415,7 @@ func (c config) handleViewer(st *store, w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		return
 	}
+	conn.SetReadLimit(16 << 20)
 	sess.viewerMu.Lock()
 	if sess.viewer != nil {
 		sess.viewerMu.Unlock()
