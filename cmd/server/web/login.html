@@ -71,6 +71,8 @@
       <a class="btn ghost" id="launch" href="remotesupport://start">Launch support agent</a>
       <a class="meta-link" href="/install">set up one-click launch</a>
     </div>
+    <div class="altline" id="launchhint" hidden>Nothing opened? The browser may be waiting for
+      permission, or the launcher is not installed. <a href="/install">Set up one-click launch</a>.</div>
     <div class="altline">Download will ask for “More info → Run anyway” because it is unsigned.
     Use the PowerShell option below to avoid that prompt.</div>
     <details class="nodl">
@@ -114,11 +116,13 @@
  document.addEventListener("click", ev => {
    const a = ev.target.closest("a#launch"); if (!a) return;
    launched = false;
+   // Do not navigate: Chrome shows an "Open Remote Support?" consent dialog for
+   // custom protocols and the page stays focused while it is open. Show a hint
+   // instead, so allowing the dialog still works.
+   document.getElementById("launchhint").hidden = true;
    setTimeout(() => {
-     // A working handler starts the agent and the window loses focus/tab
-     // becomes hidden. If neither happened, the protocol is not installed.
-     if (!launched && !document.hidden) window.location.href = "/install";
-   }, 2000);
+     if (!launched && !document.hidden) document.getElementById("launchhint").hidden = false;
+   }, 3000);
  });
  if (new URLSearchParams(location.search).has("error")) document.getElementById("err").classList.add("show");
 
