@@ -24,6 +24,14 @@
  .btn:hover{background:#2ea043}
  .meta{color:#9aa4b2;font-size:12px;margin-top:8px}
  .sub{font-size:12.5px}
+ .nodl{margin-top:12px;font-size:12.5px;color:#9aa4b2}
+ .nodl summary{cursor:pointer}
+ .nodl .hint{font-size:12px;margin:8px 0}
+ .nodl pre{background:#0d1117;border:1px solid #2a2f3a;border-radius:6px;padding:10px;
+   font-size:11.5px;line-height:1.45;white-space:pre-wrap;word-break:break-all;color:#e6edf3}
+ .copycmd{margin-top:8px;background:#21262d;border:1px solid #2a2f3a;border-radius:6px;
+   color:inherit;padding:6px 10px;font:inherit;font-size:12.5px;cursor:pointer}
+ .copied{color:#3fb950;font-size:12px;margin-left:8px}
  .others{margin-top:12px;font-size:12.5px;color:#9aa4b2}
  .others summary{cursor:pointer}
  .others ul{margin:8px 0 0;padding-left:18px}
@@ -51,6 +59,14 @@
        No account and no installation required.</p>
     <a class="btn" href="/download/agent.exe">Download support agent</a>
     <div class="meta" id="detected">Detecting your platform…</div>
+    <details class="nodl">
+      <summary>Run without downloading (no SmartScreen prompt)</summary>
+      <p class="hint">Paste this into PowerShell and press Enter. The agent starts from your temp
+      folder and the hash is verified before it runs. Nothing is installed.</p>
+      <pre id="pscmd">Loading command…</pre>
+      <button type="button" class="copycmd" id="copycmd">Copy command</button>
+      <span class="copied" id="copied"></span>
+    </details>
     <details class="others">
       <summary>Other platforms</summary>
       <ul>
@@ -78,6 +94,41 @@
 </main>
 <script>
  if (new URLSearchParams(location.search).has("error")) document.getElementById("err").classList.add("show");
+
+ // "Run without downloading": the browser marks files it saves (Mark-of-the-Web),
+ // which is what SmartScreen acts on. A file fetched by PowerShell has no such
+ // mark, so the agent runs without the prompt — with a hash check first.
+ (function () {
+   const pre = document.getElementById("pscmd");
+   const btn = document.getElementById("copycmd");
+   const note = document.getElementById("copied");
+   if (!pre) return;
+   let cmd = "";
+   fetch("/download/agent.exe.sha256", {cache: "no-store"})
+     .then(r => r.text())
+     .then(t => {
+       const hash = t.trim().split(/\s+/)[0];
+       cmd = '$u="https://' + location.host + '/download/agent.exe"; $h="' + hash + '";\n' +
+             '$p="$env:TEMP\RemoteSupport-Agent.exe";\n' +
+             'Invoke-WebRequest $u -OutFile $p;\n' +
+             'if ((Get-FileHash $p -Algorithm SHA256).Hash -ne $h) { throw "checksum mismatch" };\n' +
+             'Start-Process $p';
+       pre.textContent = cmd;
+     })
+     .catch(() => { pre.textContent = "Could not load the agent checksum. Use the download button instead."; });
+   btn.addEventListener("click", async () => {
+     if (!cmd) return;
+     try {
+       await navigator.clipboard.writeText(cmd);
+       note.textContent = "Copied";
+     } catch (e) {
+       const r = document.createRange(); r.selectNodeContents(pre);
+       const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+       note.textContent = "Selected — press Ctrl+C";
+     }
+     setTimeout(() => { note.textContent = ""; }, 2500);
+   });
+ })();
 
  // Pick the best build for this machine; the "Other platforms" list still lets
  // the visitor choose explicitly.
