@@ -1,0 +1,52 @@
+# Remote support
+
+Self-hosted remote desktop support: a Windows agent shows a one-time code, an
+LDAP-authenticated technician enters it at https://support.example.com and
+views/controls that desktop through a WebSocket relay.
+
+## Components
+
+- `cmd/server` — Go server: LDAP login (LDAPS), signed session cookie, code
+  registry (6 digits, 10-minute TTL, single use), agent/viewer relay, audit log,
+  static portal, agent download.
+- `cmd/agent` — Windows agent: prints the code in a console window, captures the
+  screen (JPEG, 5 fps) only while a technician is connected, and injects mouse
+  and keyboard through SendInput.
+- `cmd/server/web` — login and session pages (canvas viewer, no external assets).
+
+## Build
+
+```bash
+docker run --rm -u $(id -u):$(id -g) -v "$PWD":/src -w /src -e HOME=/tmp golang:1.26 \
+  sh -c 'export PATH=$PATH:/usr/local/go/bin;
+         GOOS=linux   GOARCH=amd64 go build -o bin/remote-support ./cmd/server;
+         GOOS=windows GOARCH=amd64 go build -o bin/support-agent.exe ./cmd/agent'
+```
+
+The agent is a console build on purpose: the one-time code must be visible to
+the user. It is unsigned, so Windows SmartScreen may warn on first run.
+
+## Deploy (Linux + nginx)
+
+- Binary: `/opt/remote-support/remote-support`, agent at `agent.exe` plus
+  `agent.exe.sha256`.
+- Config: `/etc/remote-support/env` (COOKIE_SECRET, LDAP_URLS, AUTH_NETBIOS,
+  AUDIT_LOG, AGENT_FILE).
+- Unit: `remote-support.service` (user `remote-support`, loopback :8090).
+- nginx: `support.example.com` on 443 with the *.example.com wildcard;
+  WebSocket upgrade to 127.0.0.1:8090.
+
+## Flow
+
+1. User opens https://support.example.com, downloads the agent, runs it.
+2. Agent prints a 6-digit code and connects out over WSS.
+3. Technician signs in with the domain account, enters the code.
+4. Server pairs the sockets; the agent starts streaming only then; input flows
+   back to the user's machine. Codes expire after 10 minutes and are single-use.
+5. Every login, claim and viewer connect/disconnect is appended to the audit log.
+
+## Not yet implemented
+
+- Public exposure: support.example.com currently resolves internally only; a
+  public A record plus ASA NAT/ACL is required for outside users.
+- Code signing for the agent, clipboard/file transfer, multi-monitor selection.

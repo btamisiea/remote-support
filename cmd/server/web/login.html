@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Remote support — sign in</title>
+<style>
+ body{font:14px/1.5 system-ui,sans-serif;background:#0d1117;color:#e6edf3;margin:0;
+      display:flex;flex-direction:column;min-height:100vh}
+ .topbar{display:flex;align-items:center;gap:12px;padding:10px 16px;
+         border-bottom:1px solid #2a2f3a;background:#161b22}
+ .topbar .brand{color:#9aa4b2;font-size:12px;letter-spacing:.05em;text-transform:uppercase}
+ .topbar a.dl-top{margin-left:auto;background:#238636;color:#fff;text-decoration:none;
+   border-radius:6px;padding:7px 12px;font-size:13px;font-weight:600}
+ .topbar a.dl-top:hover{background:#2ea043}
+ main{margin:auto}
+ main{width:min(760px,94vw);background:#161b22;border:1px solid #2a2f3a;border-radius:10px;padding:26px}
+ h1{font-size:19px;margin:0 0 16px}
+ h2{font-size:15px;margin:0 0 6px}
+ p{color:#9aa4b2;margin:0 0 14px;font-size:13px}
+ .choice{display:grid;grid-template-columns:1fr 1fr;gap:26px}
+ .choice section{min-width:0}
+ .user{border-right:1px solid #2a2f3a;padding-right:26px}
+ .btn{display:inline-block;background:#238636;color:#fff;text-decoration:none;
+      border-radius:6px;padding:11px 16px;font-weight:600;font-size:14px}
+ .btn:hover{background:#2ea043}
+ .meta{color:#9aa4b2;font-size:12px;margin-top:8px}
+ .sub{font-size:12.5px}
+ @media (max-width:640px){ .choice{grid-template-columns:1fr}
+   .user{border-right:0;border-bottom:1px solid #2a2f3a;padding:0 0 18px} }
+ label{display:block;font-size:12px;margin:12px 0 4px;color:#9aa4b2}
+ input{width:100%;box-sizing:border-box;background:#0d1117;border:1px solid #2a2f3a;
+       border-radius:6px;color:inherit;padding:9px 10px;font:inherit}
+ button{width:100%;margin-top:18px;background:#1f6feb;border:0;border-radius:6px;
+        color:#fff;padding:10px;font:inherit;cursor:pointer}
+ .err{color:#f85149;font-size:12.5px;margin-top:10px;display:none}
+ .err.show{display:block}
+ .dl{margin-top:22px;border-top:1px solid #2a2f3a;padding-top:14px;font-size:12.5px}
+ a{color:#58a6ff}
+</style></head><body>
+<header class="topbar">
+  <a class="dl-top" href="/download/agent.exe" style="margin-left:0">Remote Support</a>
+  <span class="brand">remote support</span>
+</header>
+<main>
+<div class="choice">
+  <section class="user">
+    <h2>Need help?</h2>
+    <p>Download the support agent, run it, and read the six-digit code to your technician.
+       No account and no installation required.</p>
+    <a class="btn" href="/download/agent.exe">Download support agent</a>
+    <div class="meta">Windows · 9 MB · <a href="/download/agent-sha256">sha256</a></div>
+  </section>
+  <section class="tech">
+<h2>Technician</h2>
+<p class="sub">Sign in with your domain account, then enter the code the user reads to you.</p>
+<form method="post" action="/login">
+  <label for="user">Domain account</label>
+  <input id="user" name="user" placeholder="DOMAIN\username or username" autocomplete="username" autofocus>
+  <label for="password">Password</label>
+  <input id="password" name="password" type="password" autocomplete="current-password">
+  <button type="submit">Sign in</button>
+  <div class="err" id="err">Sign-in failed. Check the account and password.</div>
+</form>
+  </section>
+</div>
+</main>
+<script>
+ if (new URLSearchParams(location.search).has("error")) document.getElementById("err").classList.add("show");
+</script></body></html>

@@ -1,0 +1,59 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+
+      - name: Build server and agent
+        run: |
+          mkdir -p bin
+          GOOS=linux   GOARCH=amd64 go build -o bin/remote-support ./cmd/server
+          GOOS=windows GOARCH=amd64 go build -o bin/support-agent.exe ./cmd/agent
+          sha256sum bin/support-agent.exe > bin/support-agent.exe.sha256
+
+      - name: Upload unsigned agent
+        id: agent
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-unsigned
+          path: bin/support-agent.exe
+
+      # Requires the SignPath Foundation onboarding to be complete: org id,
+      # project slug and policy live in the SignPath UI and are stored here as
+      # repository secrets. The step is skipped until SIGNPATH_API_TOKEN exists.
+      - name: Sign agent (SignPath)
+        if: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: remote-support
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: exe
+          github-artifact-id: ${{ steps.agent.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed
+
+      - name: Upload signed agent
+        if: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-signed
+          path: signed/support-agent.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server-linux-amd64
+          path: bin/remote-support
