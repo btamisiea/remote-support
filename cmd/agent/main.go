@@ -163,6 +163,7 @@ func run(url, once string) error {
 
 func session(conn *websocket.Conn) error {
 	var viewing atomic.Bool
+	var sink = &fileSink{}
 	var clipMu sync.Mutex
 	lastSeq := clipboardSequence()
 	done := make(chan struct{})
@@ -243,6 +244,33 @@ func session(conn *websocket.Conn) error {
 						lastSeq = clipboardSequence()
 						clipMu.Unlock()
 					}
+				}
+			case "file":
+				if !viewing.Load() {
+					break
+				}
+				name, _ := msg["name"].(string)
+				data, _ := msg["data"].(string)
+				done, _ := msg["done"].(bool)
+				if sink.f == nil {
+					if err := sink.start(name); err != nil {
+						ack, _ := json.Marshal(map[string]any{"t": "file", "ok": false, "error": err.Error()})
+						conn.WriteMessage(websocket.TextMessage, ack)
+						break
+					}
+					st.set(func(s *state) { s.status = "receiving file: " + name })
+				}
+				path, n, err := sink.write(data, done)
+				if err != nil {
+					ack, _ := json.Marshal(map[string]any{"t": "file", "ok": false, "error": err.Error()})
+					conn.WriteMessage(websocket.TextMessage, ack)
+					sink.abort()
+					break
+				}
+				if done {
+					ack, _ := json.Marshal(map[string]any{"t": "file", "ok": true, "path": path, "bytes": n})
+					conn.WriteMessage(websocket.TextMessage, ack)
+					st.set(func(s *state) { s.status = "file saved to Downloads — session live" })
 				}
 			case "k":
 				key, _ := msg["key"].(string)

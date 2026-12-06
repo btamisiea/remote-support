@@ -28,6 +28,8 @@
   <button id="go">Connect</button>
   <button id="sendclip" class="ghost" type="button" disabled title="Send your clipboard text to the user">Send clipboard</button>
   <button id="getclip" class="ghost" type="button" disabled title="Copy the user's last clipboard text">Copy user's text</button>
+  <button id="sendfile" class="ghost" type="button" disabled title="Send a file to the user's Downloads folder">Send file</button>
+  <input id="fileinput" type="file" hidden>
   <span id="status">Ask the user for the six-digit code shown in their support agent.</span>
 </div>
 <div id="stage"><canvas id="screen"></canvas></div>
@@ -36,7 +38,8 @@ const codeEl=document.getElementById("code"), goEl=document.getElementById("go")
       statusEl=document.getElementById("status"), stage=document.getElementById("stage"),
       canvas=document.getElementById("screen"), ctx=canvas.getContext("2d");
 let ws=null, code=null, lastFromUser="";
-const sendClipBtn=document.getElementById("sendclip"), getClipBtn=document.getElementById("getclip");
+const sendClipBtn=document.getElementById("sendclip"), getClipBtn=document.getElementById("getclip"),
+      sendFileBtn=document.getElementById("sendfile"), fileInput=document.getElementById("fileinput");
 
 function say(msg, cls){ statusEl.textContent=msg; statusEl.className=cls||""; }
 
@@ -65,6 +68,11 @@ function openViewer(){
     if(typeof ev.data==="string"){
       try{
         const m=JSON.parse(ev.data);
+        if(m.t==="file"){
+          say(m.ok ? ("File saved on the user's machine: "+m.path) : ("File transfer failed: "+(m.error||"unknown error")),
+              m.ok ? "ok" : "err");
+          return;
+        }
         if(m.t==="clip" && typeof m.text==="string"){
           lastFromUser=m.text; getClipBtn.disabled=false;
           say("Text received from the user — click “Copy user's text” to put it on your clipboard.","ok");
@@ -79,12 +87,12 @@ function openViewer(){
       ctx.drawImage(img,0,0);
       stage.style.display="block"; canvas.focus();
       say("Live — mouse and keyboard are active; clipboard sync is on.","ok");
-      sendClipBtn.disabled=false;
+      sendClipBtn.disabled=false; sendFileBtn.disabled=false;
     };
     img.src=URL.createObjectURL(blob);
   };
   ws.onclose=()=>{ say("Session ended.","err"); goEl.disabled=false; ws=null;
-    sendClipBtn.disabled=true; getClipBtn.disabled=true; lastFromUser=""; };
+    sendClipBtn.disabled=true; getClipBtn.disabled=true; sendFileBtn.disabled=true; lastFromUser=""; };
   ws.onerror=()=>{ say("Session error.","err"); };
 }
 
@@ -130,6 +138,34 @@ getClipBtn.addEventListener("click", async ()=>{
   try{ await navigator.clipboard.writeText(lastFromUser); say("User's text copied to your clipboard.","ok"); }
   catch(e){ say("Clipboard write blocked; select the text from the status line.","err"); }
 });
+// File transfer: chunked base64 over the same socket. The agent writes into
+// the user's Downloads folder and acknowledges with the final path.
+function toBase64(u8){
+  let s="";
+  const CH=0x8000;
+  for(let i=0;i<u8.length;i+=CH){ s += String.fromCharCode.apply(null, u8.subarray(i,i+CH)); }
+  return btoa(s);
+}
+sendFileBtn.addEventListener("click", ()=> fileInput.click());
+fileInput.addEventListener("change", async ()=>{
+  const f=fileInput.files[0]; fileInput.value="";
+  if(!f) return;
+  if(f.size > 100*1024*1024){ say("File is larger than the 100 MB limit.","err"); return; }
+  sendFileBtn.disabled=true;
+  try{
+    const CHUNK=256*1024;
+    for(let off=0; off<f.size; off+=CHUNK){
+      const buf=await f.slice(off, off+CHUNK).arrayBuffer();
+      const done = off+CHUNK >= f.size;
+      send({t:"file", name:f.name, data:toBase64(new Uint8Array(buf)), done:done});
+      say("Sending "+f.name+"… "+Math.min(100, Math.round((off+CHUNK)/f.size*100))+"%","ok");
+    }
+    if(f.size===0) send({t:"file", name:f.name, data:"", done:true});
+    say("Sent "+f.name+" — waiting for the user's machine to confirm.","ok");
+  }catch(e){ say("File transfer failed: "+e,"err"); }
+  finally{ sendFileBtn.disabled=false; }
+});
+
 document.addEventListener("paste", ev=>{
   if(!ws || ws.readyState!==1) return;
   const t=ev.clipboardData && ev.clipboardData.getData("text");

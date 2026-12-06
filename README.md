@@ -49,6 +49,15 @@ warn on first run; a trusted signature is required for those to clear.
    back to the user's machine. Codes expire after 10 minutes and are single-use.
 5. Every login, claim and viewer connect/disconnect is appended to the audit log.
 
+## File transfer (technician → user)
+
+The viewer's **Send file** button uploads a file (100 MB limit, 256 KB chunks,
+base64 over the session socket) to the user's machine while a session is live.
+The agent writes it into the user's `Downloads` folder, never overwriting an
+existing file (it appends ` (1)`, ` (2)`…), strips directories and characters
+Windows rejects, and acknowledges with the final path, which the viewer shows.
+Transfers are refused when no technician is attached.
+
 ## Clipboard
 
 Text clipboard sync runs only while a session is attached. The agent polls the
