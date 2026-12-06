@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"image"
@@ -23,6 +24,9 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/kbinani/screenshot"
 )
+
+// errSessionEnded tells main to stop the process after a technician session.
+var errSessionEnded = errors.New("session ended by technician")
 
 // defaultServer is empty in the public source; release builds set it with
 // -ldflags "-X main.defaultServer=wss://support.example.com/ws/agent".
@@ -90,7 +94,13 @@ func main() {
 			s.viewer = false
 			s.lastErr = ""
 		})
-		if err := run(*server, c); err != nil {
+		err := run(*server, c)
+		if errors.Is(err, errSessionEnded) {
+			st.set(func(s *state) { s.status = "session finished — the agent is closing" })
+			time.Sleep(2 * time.Second)
+			return
+		}
+		if err != nil {
 			st.set(func(s *state) { s.lastErr = err.Error() })
 		}
 		// A code is single use; wait briefly and offer a fresh one.
@@ -168,6 +178,8 @@ func run(url, once string) error {
 func session(conn *websocket.Conn) error {
 	w := newWriter(conn)
 	var viewing atomic.Bool
+	var hadViewer atomic.Bool
+	var viewerOffAt atomic.Int64
 	var sink = &fileSink{}
 	var clipMu sync.Mutex
 	lastSeq := clipboardSequence()
@@ -227,6 +239,12 @@ func session(conn *websocket.Conn) error {
 			case "viewer":
 				on := msg["state"] == "on"
 				viewing.Store(on)
+				if on {
+					hadViewer.Store(true)
+					viewerOffAt.Store(0)
+				} else {
+					viewerOffAt.Store(time.Now().Unix())
+				}
 				st.set(func(s *state) {
 					s.viewer = on
 					if on {
@@ -307,6 +325,16 @@ func session(conn *websocket.Conn) error {
 		case <-done:
 			return nil
 		case <-ticker.C:
+			// Stop the agent once the technician's session has ended. A short
+			// grace period covers a page refresh or a brief network blip.
+			if hadViewer.Load() && !viewing.Load() {
+				off := viewerOffAt.Load()
+				if off > 0 && time.Now().Unix()-off > 20 {
+					w.text([]byte(`{"t":"bye"}`))
+					return errSessionEnded
+				}
+				continue
+			}
 			if !viewing.Load() {
 				continue
 			}

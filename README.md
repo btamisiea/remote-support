@@ -58,6 +58,13 @@ existing file (it appends ` (1)`, ` (2)`…), strips directories and characters
 Windows rejects, and acknowledges with the final path, which the viewer shows.
 Transfers are refused when no technician is attached.
 
+## Session lifetime
+
+The agent starts when the user runs it and ends itself once a technician
+session finishes: 20 seconds after the viewer disconnects (the grace period
+covers a page refresh), the agent closes its socket and exits. If a session ends
+before a technician ever attaches, the agent offers a fresh code instead.
+
 ## Clipboard
 
 Text clipboard sync runs only while a session is attached. The agent polls the
