@@ -102,28 +102,7 @@ func injectMouse(nx, ny float64, button int, down bool, hasButton bool) {
 		d = v
 	}
 	vx, vy, vw, vh := virtualDesktop()
-	if vw < 2 {
-		vw = 2
-	}
-	if vh < 2 {
-		vh = 2
-	}
-	ax := float64(d.Left) + nx*float64(d.Width)
-	ay := float64(d.Top) + ny*float64(d.Height)
-	dx := int32((ax - float64(vx)) / float64(vw-1) * 65535)
-	dy := int32((ay - float64(vy)) / float64(vh-1) * 65535)
-	if dx < 0 {
-		dx = 0
-	}
-	if dx > 65535 {
-		dx = 65535
-	}
-	if dy < 0 {
-		dy = 0
-	}
-	if dy > 65535 {
-		dy = 65535
-	}
+	dx, dy := virtualCoords(nx, ny, d, vx, vy, vw, vh)
 	flags := uint32(mouseMove | 0x8000 | 0x4000) // MOVE | ABSOLUTE | VIRTUALDESK
 	mi := mouseInput{dx: dx, dy: dy, dwFlags: flags}
 	if hasButton {

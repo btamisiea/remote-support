@@ -46,11 +46,12 @@ var errSessionEnded = errors.New("session ended by technician")
 var defaultServer = ""
 
 type state struct {
-	mu      sync.Mutex
-	code    string
-	status  string
-	viewer  bool
-	lastErr string
+	mu       sync.Mutex
+	code     string
+	status   string
+	viewer   bool
+	lastErr  string
+	displays []Display
 }
 
 var st = &state{status: "waiting for a technician"}
@@ -60,7 +61,7 @@ func (s *state) snapshot() map[string]any {
 	defer s.mu.Unlock()
 	return map[string]any{
 		"code": s.code, "status": s.status, "viewer": s.viewer,
-		"error": s.lastErr, "host": hostname(),
+		"error": s.lastErr, "host": hostname(), "displays": s.displays,
 	}
 }
 
@@ -194,6 +195,7 @@ func session(conn *websocket.Conn) error {
 	w := newWriter(conn)
 	var viewing atomic.Bool
 	displays := listDisplays()
+	st.set(func(s *state) { s.displays = displays })
 	current := 0
 	var currentBounds atomic.Value
 	if len(displays) > 0 {
