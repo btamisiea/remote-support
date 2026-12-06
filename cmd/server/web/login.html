@@ -24,6 +24,10 @@
       border-radius:6px;padding:11px 16px;font-weight:600;font-size:14px}
  .btn:hover{background:#2ea043}
  .meta{color:#9aa4b2;font-size:12px;margin-top:8px}
+ .launchsteps{margin-top:10px;padding:10px 12px;border:1px solid #58a6ff;border-radius:8px;
+   background:#0f1218;font-size:12.5px;color:#c9d1d9}
+ .launchsteps kbd{font-family:ui-monospace,monospace;background:#0d1117;border:1px solid #2a2f3a;
+   border-radius:4px;padding:1px 5px}
  .sub{font-size:12.5px}
  .nodl{margin-top:12px;font-size:12.5px;color:#c9d1d9;border:1px solid #3d4553;
    border-radius:8px;padding:10px 12px;background:#0f1218}
@@ -65,10 +69,16 @@
     <h2>Need help?</h2>
     <p>Download the support agent, run it, and read the six-digit code to your technician.
        No account and no installation required.</p>
-    <a class="btn" href="/download/agent.exe">Download support agent</a>
+    <a class="btn" id="getcmd" href="/download/start.cmd">Download &amp; launch support agent</a>
+    <div class="meta">Windows 10 / 11 — downloads <b>Start-RemoteSupport.cmd</b>; open it and the
+      agent starts. <a href="/download/agent.exe">direct .exe</a> (asks for “More info → Run anyway”)</div>
+    <div class="launchsteps" id="launchsteps" hidden>
+      <b>One more step:</b> open the downloaded <b>Start-RemoteSupport.cmd</b> —
+      click it in the download bar, or press <kbd>Ctrl</kbd>+<kbd>J</kbd> in Chrome/Edge and choose
+      <b>Show in folder</b>, then double-click it. Windows may ask “Do you want to open this file?” — choose <b>Open</b>.
+    </div>
     <div class="meta" id="detected">Detecting your platform…</div>
     <div class="row2">
-      <a class="btn ghost" href="/download/start.cmd">Run support agent (one click)</a>
       <a class="btn ghost" id="launch" href="remotesupport://start">Launch (installed)</a>
     </div>
     <div class="altline">Downloads a small launcher; open it and the agent starts — no PowerShell typing.
@@ -163,6 +173,10 @@
    });
  })();
 
+ document.addEventListener("click", ev => {
+   if (!ev.target.closest("a#getcmd")) return;
+   setTimeout(() => { const b = document.getElementById("launchsteps"); if (b) b.hidden = false; }, 600);
+ });
  // Pick the best build for this machine; the "Other platforms" list still lets
  // the visitor choose explicitly.
  (function () {
@@ -180,7 +194,21 @@
      if (/aarch64|arm64/i.test(ua)) { file = "agent-linux-arm64"; label = "Linux · ARM64"; }
      else { file = "agent-linux-amd64"; label = "Linux · x86-64"; }
    }
-   document.querySelectorAll('a[href="/download/agent.exe"]').forEach(a => a.href = "/download/" + file);
+   // Windows gets the .cmd launcher as the primary action; macOS/Linux get
+   // their native binary. The secondary .exe link stays Windows-only.
+   const primary = document.getElementById("getcmd");
+   if (primary) {
+     if (/Windows/i.test(ua)) {
+       primary.href = "/download/start.cmd";
+       primary.textContent = "Download & launch support agent";
+     } else {
+       primary.href = "/download/" + file;
+       primary.textContent = "Download support agent";
+       const steps = document.getElementById("launchsteps"); if (steps) steps.remove();
+       const meta = primary.nextElementSibling; if (meta) meta.remove();
+     }
+   }
+   document.querySelectorAll('a[href="/download/agent.exe"]').forEach(a => { if (!/Windows/i.test(ua)) a.style.display = "none"; else a.href = "/download/agent.exe"; });
    // Windows users hit the SmartScreen prompt on the saved file; open the
    // no-download option by default so it is not missed.
    if (/Windows/i.test(ua)) {
