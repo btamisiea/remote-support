@@ -1,4 +1,4 @@
-module support.bebt-tech.com/remote-support
+module github.com/btamisiea/remote-support
 
 go 1.26.0
 
