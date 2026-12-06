@@ -283,6 +283,7 @@ func main() {
 		"agent-linux-arm64": {"agent-linux-arm64", "RemoteSupport-Agent-linux-arm64"},
 		"install.ps1":       {"windows-install.ps1", "RemoteSupport-Install.ps1"},
 		"uninstall.ps1":     {"windows-uninstall.ps1", "RemoteSupport-Uninstall.ps1"},
+		"launcher.exe":      {"Start-RemoteSupport.exe", "Start-RemoteSupport.exe"},
 		"start.cmd":         {"start.cmd", "Start-RemoteSupport.cmd"},
 		"install.cmd":       {"install.cmd", "Install-RemoteSupport-Launcher.cmd"},
 	}

@@ -69,13 +69,14 @@
     <h2>Need help?</h2>
     <p>Download the support agent, run it, and read the six-digit code to your technician.
        No account and no installation required.</p>
-    <a class="btn" id="getcmd" href="/download/start.cmd">Download &amp; launch support agent</a>
-    <div class="meta">Windows 10 / 11 — downloads <b>Start-RemoteSupport.cmd</b>; open it and the
-      agent starts. <a href="/download/agent.exe">direct .exe</a> (asks for “More info → Run anyway”)</div>
+    <a class="btn" id="getcmd" href="/download/launcher.exe">Download &amp; run support agent</a>
+    <div class="meta">Windows 10 / 11 — downloads <b>Start-RemoteSupport.exe</b>. Run it; if Windows
+      shows “More info”, choose <b>Run anyway</b>. <a href="/download/agent.exe">direct agent .exe</a>
+      · <a href="/download/start.cmd">.cmd launcher</a></div>
     <div class="launchsteps" id="launchsteps" hidden>
-      <b>One more step:</b> open the downloaded <b>Start-RemoteSupport.cmd</b> —
-      click it in the download bar, or press <kbd>Ctrl</kbd>+<kbd>J</kbd> in Chrome/Edge and choose
-      <b>Show in folder</b>, then double-click it. Windows may ask “Do you want to open this file?” — choose <b>Open</b>.
+      <b>Run the downloaded Start-RemoteSupport.exe</b> — click it in the download bar, or
+      <kbd>Ctrl</kbd>+<kbd>J</kbd> → <b>Show in folder</b> and double-click. Windows may show
+      “Windows protected your PC”: choose <b>More info → Run anyway</b> once.
     </div>
     <div class="meta" id="detected">Detecting your platform…</div>
     <div class="row2">
@@ -199,8 +200,8 @@
    const primary = document.getElementById("getcmd");
    if (primary) {
      if (/Windows/i.test(ua)) {
-       primary.href = "/download/start.cmd";
-       primary.textContent = "Download & launch support agent";
+       primary.href = "/download/launcher.exe";
+       primary.textContent = "Download & run support agent";
      } else {
        primary.href = "/download/" + file;
        primary.textContent = "Download support agent";

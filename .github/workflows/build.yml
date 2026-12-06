@@ -25,6 +25,8 @@ jobs:
           mkdir -p bin dist
           GOOS=linux GOARCH=amd64 go build -o bin/remote-support ./cmd/server
           GOOS=windows GOARCH=amd64 go build -o dist/agent-windows.exe ./cmd/agent
+          GOOS=windows GOARCH=amd64 go build -ldflags "-H=windowsgui -s -w" \
+            -o dist/Start-RemoteSupport.exe ./cmd/launcher
           for target in darwin/amd64:agent-macos-amd64 darwin/arm64:agent-macos-arm64 \
                         linux/amd64:agent-linux-amd64 linux/arm64:agent-linux-arm64; do
             goos="${target%%/*}"; rest="${target#*/}"; goarch="${rest%%:*}"

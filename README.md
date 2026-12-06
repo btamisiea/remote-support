@@ -49,6 +49,14 @@ warn on first run; a trusted signature is required for those to clear.
    back to the user's machine. Codes expire after 10 minutes and are single-use.
 5. Every login, claim and viewer connect/disconnect is appended to the audit log.
 
+## Windows launcher
+
+`cmd/launcher` builds **Start-RemoteSupport.exe**, the primary download for
+Windows 10/11. Running it fetches the agent, verifies its SHA-256, caches it in
+`%LOCALAPPDATA%\RemoteSupport` and starts it — one executable, no `.cmd` to find
+in a downloads folder and no PowerShell to paste. It is unsigned, so SmartScreen
+shows "More info → Run anyway" once.
+
 ## One-click launcher (Windows)
 
 `deploy/windows/install.ps1` registers a per-user `remotesupport://` protocol
