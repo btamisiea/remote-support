@@ -23,6 +23,7 @@ import (
 
 	"github.com/gorilla/websocket"
 	"github.com/kbinani/screenshot"
+	xdraw "golang.org/x/image/draw"
 )
 
 // errSessionEnded tells main to stop the process after a technician session.
@@ -178,6 +179,9 @@ func run(url, once string) error {
 func session(conn *websocket.Conn) error {
 	w := newWriter(conn)
 	var viewing atomic.Bool
+	// Mouse moves are coalesced: only the newest position is applied, so a
+	// backlog of stale events cannot make the pointer lag behind the screen.
+	mouseCh := make(chan [4]float64, 1)
 	var hadViewer atomic.Bool
 	var viewerOffAt atomic.Int64
 	var sink = &fileSink{}
@@ -258,7 +262,23 @@ func session(conn *websocket.Conn) error {
 				y, _ := msg["y"].(float64)
 				btn, _ := msg["btn"].(float64)
 				down, _ := msg["down"].(float64)
-				injectMouse(x, y, int(btn), down == 1, msg["down"] != nil)
+				if msg["down"] == nil {
+					ev := [4]float64{x, y, -1, 0}
+					select {
+					case mouseCh <- ev:
+					default:
+						select {
+						case <-mouseCh:
+						default:
+						}
+						select {
+						case mouseCh <- ev:
+						default:
+						}
+					}
+					break
+				}
+				injectMouse(x, y, int(btn), down == 1, true)
 			case "w":
 				dy, _ := msg["dy"].(float64)
 				injectWheel(int(dy))
@@ -317,6 +337,26 @@ func session(conn *websocket.Conn) error {
 		}
 	}()
 
+	// Apply the newest coalesced mouse position at up to 120 Hz.
+	go func() {
+		t := time.NewTicker(8 * time.Millisecond)
+		defer t.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-t.C:
+				select {
+				case ev := <-mouseCh:
+					if ev[2] < 0 {
+						injectMouse(ev[0], ev[1], 0, false, false)
+					}
+				default:
+				}
+			}
+		}
+	}()
+
 	ticker := time.NewTicker(200 * time.Millisecond)
 	defer ticker.Stop()
 	bounds := screenshot.GetDisplayBounds(0)
@@ -353,9 +393,20 @@ func session(conn *websocket.Conn) error {
 	}
 }
 
+// encode downscales large desktops to at most 1600 px wide and uses a lower
+// JPEG quality: full-resolution frames saturate the link and make input feel
+// laggy, and a 1600 px view is still legible for support work.
 func encode(img *image.RGBA) ([]byte, error) {
+	const maxWidth = 1600
+	out := image.Image(img)
+	if b := img.Bounds(); b.Dx() > maxWidth {
+		ratio := float64(maxWidth) / float64(b.Dx())
+		dst := image.NewRGBA(image.Rect(0, 0, maxWidth, int(float64(b.Dy())*ratio)))
+		xdraw.ApproxBiLinear.Scale(dst, dst.Bounds(), img, b, xdraw.Over, nil)
+		out = dst
+	}
 	var buf bytes.Buffer
-	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 55}); err != nil {
+	if err := jpeg.Encode(&buf, out, &jpeg.Options{Quality: 48}); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
