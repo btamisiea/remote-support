@@ -1,25 +1,56 @@
-// Support agent: runs on the user's Windows machine, shows a one-time code,
-// and streams the desktop to the technician once the code is claimed.
+// Support agent: runs on the user's Windows machine and serves a local page
+// that shows the one-time code. Closing the page does not end the session; the
+// agent keeps running until the process is ended or a session completes.
 package main
 
 import (
 	"bytes"
 	"crypto/rand"
 	"encoding/json"
-	"sync"
 	"flag"
 	"fmt"
 	"image"
 	"image/jpeg"
-	"log"
+	"net"
+	"net/http"
 	"os"
-	"strings"
+	"os/exec"
+	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
 	"github.com/kbinani/screenshot"
 )
+
+// defaultServer is empty in the public source; release builds set it with
+// -ldflags "-X main.defaultServer=wss://support.example.com/ws/agent".
+var defaultServer = ""
+
+type state struct {
+	mu      sync.Mutex
+	code    string
+	status  string
+	viewer  bool
+	lastErr string
+}
+
+var st = &state{status: "waiting for a technician"}
+
+func (s *state) snapshot() map[string]any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return map[string]any{
+		"code": s.code, "status": s.status, "viewer": s.viewer,
+		"error": s.lastErr, "host": hostname(),
+	}
+}
+
+func (s *state) set(f func(*state)) {
+	s.mu.Lock()
+	f(s)
+	s.mu.Unlock()
+}
 
 func code() string {
 	b := make([]byte, 4)
@@ -39,30 +70,31 @@ func hostname() string {
 	return h
 }
 
-// defaultServer is empty in the public source; release builds set it with
-// -ldflags "-X main.defaultServer=wss://support.example.com/ws/agent".
-var defaultServer = ""
-
 func main() {
 	server := flag.String("server", envOr("SUPPORT_SERVER", defaultServer), "server websocket URL, e.g. wss://support.example.com/ws/agent")
 	flag.Parse()
 
 	if *server == "" {
-		fmt.Fprintln(os.Stderr, "set SUPPORT_SERVER or pass -server wss://support.example.com/ws/agent")
 		os.Exit(2)
 	}
-	once := code()
-	fmt.Println("==============================================")
-	fmt.Println("  Remote support")
-	fmt.Println("")
-	fmt.Printf("  Your one-time code:  %s\n", once)
-	fmt.Println("")
-	fmt.Println("  Give this code to the technician. It expires")
-	fmt.Println("  in 10 minutes and works once.")
-	fmt.Println("==============================================")
 
-	if err := run(*server, once); err != nil {
-		log.Fatal(err)
+	openPage()
+	go servePage()
+
+	for {
+		c := code()
+		st.set(func(s *state) {
+			s.code = c
+			s.status = "waiting for a technician"
+			s.viewer = false
+			s.lastErr = ""
+		})
+		if err := run(*server, c); err != nil {
+			st.set(func(s *state) { s.lastErr = err.Error() })
+		}
+		// A code is single use; wait briefly and offer a fresh one.
+		st.set(func(s *state) { s.status = "session ended — a new code is ready"; s.viewer = false })
+		time.Sleep(2 * time.Second)
 	}
 }
 
@@ -73,39 +105,71 @@ func envOr(k, d string) string {
 	return d
 }
 
-func run(url, once string) error {
-	for {
-		conn, _, err := websocket.DefaultDialer.Dial(url, nil)
+// servePage listens on the first free loopback port and returns nothing; the
+// page is for display only and can be closed without affecting the session.
+func servePage() {
+	for port := 8585; port < 8600; port++ {
+		addr := fmt.Sprintf("127.0.0.1:%d", port)
+		ln, err := net.Listen("tcp", addr)
 		if err != nil {
-			log.Printf("connect: %v (retrying in 5s)", err)
-			time.Sleep(5 * time.Second)
 			continue
 		}
-		log.Printf("connected to %s", url)
-		hello, _ := json.Marshal(map[string]string{"code": once, "host": hostname(), "os": "windows"})
-		if err := conn.WriteMessage(websocket.TextMessage, hello); err != nil {
-			conn.Close()
-			continue
-		}
-		err = session(conn)
-		conn.Close()
-		if err != nil {
-			log.Printf("session ended: %v", err)
-		}
-		// A used code cannot register again; a fresh run gets a new one.
-		log.Println("session closed; exit and re-run for a new code")
-		return nil
+		go http.Serve(ln, pageHandler())
+		return
 	}
+}
+
+// openPage launches the default browser once the page server is listening.
+func openPage() {
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		for port := 8585; port < 8600; port++ {
+			url := fmt.Sprintf("http://127.0.0.1:%d/", port)
+			// ShellExecute via rundll32 needs no console and returns immediately.
+			if err := exec.Command("rundll32", "url.dll,FileProtocolHandler", url).Start(); err == nil {
+				return
+			}
+		}
+	}()
+}
+
+func pageHandler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/status", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(st.snapshot())
+	})
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write([]byte(pageHTML))
+	})
+	return mux
+}
+
+func run(url, once string) error {
+	conn, _, err := websocket.DefaultDialer.Dial(url, nil)
+	if err != nil {
+		st.set(func(s *state) { s.status = "cannot reach the support server"; s.lastErr = err.Error() })
+		return err
+	}
+	defer conn.Close()
+	hello, _ := json.Marshal(map[string]string{"code": once, "host": hostname(), "os": "windows"})
+	if err := conn.WriteMessage(websocket.TextMessage, hello); err != nil {
+		return err
+	}
+	st.set(func(s *state) { s.status = "connected — waiting for the technician to enter the code" })
+	return session(conn)
 }
 
 func session(conn *websocket.Conn) error {
 	var viewing atomic.Bool
 	var clipMu sync.Mutex
-	var lastSeq uint32 = clipboardSequence()
+	lastSeq := clipboardSequence()
 	done := make(chan struct{})
+	var once sync.Once
+	stop := func() { once.Do(func() { close(done) }) }
 
-	// Clipboard sync: push local changes to the technician, and apply text the
-	// technician sends. Runs only while a viewer is attached.
+	// Clipboard sync, only while a viewer is attached.
 	go func() {
 		ticker := time.NewTicker(700 * time.Millisecond)
 		defer ticker.Stop()
@@ -137,9 +201,8 @@ func session(conn *websocket.Conn) error {
 		}
 	}()
 
-	// Input frames from the technician.
 	go func() {
-		defer close(done)
+		defer stop()
 		for {
 			mt, data, err := conn.ReadMessage()
 			if err != nil {
@@ -154,7 +217,16 @@ func session(conn *websocket.Conn) error {
 			}
 			switch msg["t"] {
 			case "viewer":
-				viewing.Store(msg["state"] == "on")
+				on := msg["state"] == "on"
+				viewing.Store(on)
+				st.set(func(s *state) {
+					s.viewer = on
+					if on {
+						s.status = "live — the technician is viewing your screen"
+					} else {
+						s.status = "the technician disconnected"
+					}
+				})
 			case "m":
 				x, _ := msg["x"].(float64)
 				y, _ := msg["y"].(float64)
@@ -168,7 +240,7 @@ func session(conn *websocket.Conn) error {
 				if text, ok := msg["text"].(string); ok && len(text) <= 64*1024 {
 					if setClipboardText(text) == nil {
 						clipMu.Lock()
-						lastSeq = clipboardSequence() // do not echo it back
+						lastSeq = clipboardSequence()
 						clipMu.Unlock()
 					}
 				}
@@ -181,7 +253,6 @@ func session(conn *websocket.Conn) error {
 		}
 	}()
 
-	// Screen stream.
 	ticker := time.NewTicker(200 * time.Millisecond)
 	defer ticker.Stop()
 	bounds := screenshot.GetDisplayBounds(0)
@@ -216,4 +287,41 @@ func encode(img *image.RGBA) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-var _ = strings.TrimSpace
+const pageHTML = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Remote support</title>
+<style>
+ body{font:15px/1.5 system-ui,sans-serif;background:#0d1117;color:#e6edf3;margin:0;
+      display:grid;place-items:center;min-height:100vh}
+ main{width:min(460px,92vw);background:#161b22;border:1px solid #2a2f3a;
+      border-radius:12px;padding:28px;text-align:center}
+ h1{font-size:19px;margin:0 0 4px}
+ p{color:#9aa4b2;font-size:13px;margin:0 0 18px}
+ .code{font:700 46px/1 ui-monospace,monospace;letter-spacing:.22em;
+       background:#0d1117;border:1px solid #2a2f3a;border-radius:10px;
+       padding:18px 10px;margin:12px 0 18px}
+ .status{font-size:13px;color:#3fb950}
+ .err{color:#f85149;font-size:12px}
+ .warn{color:#9aa4b2;font-size:12px;margin-top:16px}
+</style></head><body><main>
+<h1>Remote support</h1>
+<p>Read this code to your technician. It works once and expires in 10 minutes.</p>
+<div class="code" id="code">------</div>
+<div class="status" id="status">starting…</div>
+<div class="err" id="err"></div>
+<div class="warn">Keep this window open. Closing it does not end the session —
+the agent keeps running in the background.</div>
+</main>
+<script>
+async function tick(){
+  try{
+    const r=await fetch('/status',{cache:'no-store'});
+    const s=await r.json();
+    document.getElementById('code').textContent=s.code||'------';
+    document.getElementById('status').textContent=s.status||'';
+    document.getElementById('err').textContent=s.error||'';
+  }catch(e){}
+}
+tick(); setInterval(tick, 1500);
+</script></body></html>`

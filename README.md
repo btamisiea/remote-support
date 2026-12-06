@@ -9,9 +9,11 @@ views/controls that desktop through a WebSocket relay.
 - `cmd/server` — Go server: LDAP login (LDAPS), signed session cookie, code
   registry (6 digits, 10-minute TTL, single use), agent/viewer relay, audit log,
   static portal, agent download.
-- `cmd/agent` — Windows agent: prints the code in a console window, captures the
-  screen (JPEG, 5 fps) only while a technician is connected, and injects mouse
-  and keyboard through SendInput.
+- `cmd/agent` — Windows agent (GUI subsystem, no console): starts a local page at
+  `http://127.0.0.1:8585` showing the one-time code and session status, opens it
+  in the default browser, and keeps running if the page is closed. Captures the
+  screen (JPEG, 5 fps) only while a technician is connected and injects mouse and
+  keyboard through SendInput. Ships a Windows manifest for 10/11 compatibility.
 - `cmd/server/web` — login and session pages (canvas viewer, no external assets).
 
 ## Build
@@ -23,8 +25,10 @@ docker run --rm -u $(id -u):$(id -g) -v "$PWD":/src -w /src -e HOME=/tmp golang:
          GOOS=windows GOARCH=amd64 go build -o bin/support-agent.exe ./cmd/agent'
 ```
 
-The agent is a console build on purpose: the one-time code must be visible to
-the user. It is unsigned, so Windows SmartScreen may warn on first run.
+The agent is built as a GUI-subsystem binary with an embedded manifest
+(Win7–11, per-monitor DPI, asInvoker). It is unsigned until the SignPath
+Foundation workflow is enabled, so SmartScreen and some antivirus heuristics may
+warn on first run; a trusted signature is required for those to clear.
 
 ## Deploy (Linux + nginx)
 

@@ -54,13 +54,23 @@ type keybdInput struct {
 	dwExtraInfo uintptr
 }
 
-type input struct {
+// Windows INPUT is 40 bytes on x64: a 4-byte type, 4 bytes of padding, then a
+// 32-byte union (MOUSEINPUT is 28 bytes padded to 32). Sending a larger cbSize
+// makes SendInput reject the call, which is why nothing was being injected.
+type mouseInputT struct {
 	inputType uint32
 	_         uint32
 	mi        mouseInput
+}
+
+type keybdInputT struct {
+	inputType uint32
+	_         uint32
 	ki        keybdInput
 	_         [8]byte
 }
+
+const inputSize = 40
 
 func screenSize() (int32, int32) {
 	w, _, _ := procGetSys.Call(0) // SM_CXSCREEN
@@ -68,11 +78,14 @@ func screenSize() (int32, int32) {
 	return int32(w), int32(h)
 }
 
-func send(in []input) {
-	if len(in) == 0 {
-		return
-	}
-	procSendInput.Call(uintptr(len(in)), uintptr(unsafe.Pointer(&in[0])), unsafe.Sizeof(in[0]))
+func sendMouse(mi mouseInput) {
+	in := mouseInputT{inputType: inputMouse, mi: mi}
+	procSendInput.Call(1, uintptr(unsafe.Pointer(&in)), inputSize)
+}
+
+func sendKey(ki keybdInput) {
+	in := keybdInputT{inputType: inputKeyboard, ki: ki}
+	procSendInput.Call(1, uintptr(unsafe.Pointer(&in)), inputSize)
 }
 
 // injectMouse moves to a normalized position and optionally presses a button.
@@ -101,7 +114,7 @@ func injectMouse(nx, ny float64, button int, down bool, hasButton bool) {
 			}
 		}
 	}
-	send([]input{{inputType: inputMouse, mi: mi}})
+	sendMouse(mi)
 }
 
 func injectWheel(dy int) {
@@ -111,7 +124,7 @@ func injectWheel(dy int) {
 		delta = uint32(neg)
 	}
 	mi := mouseInput{mouseData: delta, dwFlags: mouseWheel}
-	send([]input{{inputType: inputMouse, mi: mi}})
+	sendMouse(mi)
 }
 
 func vkFor(key string, code int) uint16 {
@@ -171,5 +184,5 @@ func injectKey(key string, code int, down bool) {
 	if !down {
 		ki.dwFlags = keyEventUp
 	}
-	send([]input{{inputType: inputKeyboard, ki: ki}})
+	sendKey(ki)
 }
