@@ -24,6 +24,9 @@
  .btn:hover{background:#2ea043}
  .meta{color:#9aa4b2;font-size:12px;margin-top:8px}
  .sub{font-size:12.5px}
+ .others{margin-top:12px;font-size:12.5px;color:#9aa4b2}
+ .others summary{cursor:pointer}
+ .others ul{margin:8px 0 0;padding-left:18px}
  @media (max-width:640px){ .choice{grid-template-columns:1fr}
    .user{border-right:0;border-bottom:1px solid #2a2f3a;padding:0 0 18px} }
  label{display:block;font-size:12px;margin:12px 0 4px;color:#9aa4b2}
@@ -47,7 +50,17 @@
     <p>Download the support agent, run it, and read the six-digit code to your technician.
        No account and no installation required.</p>
     <a class="btn" href="/download/agent.exe">Download support agent</a>
-    <div class="meta">Windows · 9 MB · <a href="/download/agent-sha256">sha256</a></div>
+    <div class="meta" id="detected">Detecting your platform…</div>
+    <details class="others">
+      <summary>Other platforms</summary>
+      <ul>
+        <li><a href="/download/agent.exe">Windows 10 / 11 (x64)</a></li>
+        <li><a href="/download/agent-macos-arm64">macOS — Apple silicon</a></li>
+        <li><a href="/download/agent-macos-amd64">macOS — Intel</a></li>
+        <li><a href="/download/agent-linux-amd64">Linux — x86-64</a></li>
+        <li><a href="/download/agent-linux-arm64">Linux — ARM64</a></li>
+      </ul>
+    </details>
   </section>
   <section class="tech">
 <h2>Technician</h2>
@@ -65,4 +78,26 @@
 </main>
 <script>
  if (new URLSearchParams(location.search).has("error")) document.getElementById("err").classList.add("show");
+
+ // Pick the best build for this machine; the "Other platforms" list still lets
+ // the visitor choose explicitly.
+ (function () {
+   // Detect from the User-Agent first: navigator.platform reports the host OS
+   // (Chromium keeps it as Linux/Windows even under emulation) and Apple
+   // silicon UAs do not say "arm64", so Macs default to Apple silicon.
+   const ua = navigator.userAgent;
+   let file = "agent.exe", label = "Windows 10 / 11 · x64";
+   if (/Windows/i.test(ua)) {
+     file = "agent.exe"; label = "Windows 10 / 11 · x64";
+   } else if (/Macintosh|Mac OS X/i.test(ua)) {
+     if (/arm64|aarch64|Apple Silicon/i.test(ua)) { file = "agent-macos-arm64"; label = "macOS · Apple silicon"; }
+     else { file = "agent-macos-arm64"; label = "macOS · Apple silicon (Intel? choose below)"; }
+   } else if (/Linux|X11|Android/i.test(ua)) {
+     if (/aarch64|arm64/i.test(ua)) { file = "agent-linux-arm64"; label = "Linux · ARM64"; }
+     else { file = "agent-linux-amd64"; label = "Linux · x86-64"; }
+   }
+   document.querySelectorAll('a[href="/download/agent.exe"]').forEach(a => a.href = "/download/" + file);
+   const d = document.getElementById("detected");
+   if (d) d.innerHTML = label + ' · <a href="/download/' + file + '.sha256">sha256</a>';
+ })();
 </script></body></html>

@@ -80,6 +80,8 @@ type session struct {
 	viewer    *websocket.Conn
 	viewerMu  sync.Mutex
 	created   time.Time
+	control   bool
+	clipboard bool
 	claimed   bool
 	claimedBy string
 	closed    bool
@@ -260,11 +262,38 @@ func main() {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 	})
 	mux.HandleFunc("/api/session/claim", cfg.handleClaim(st))
-	mux.HandleFunc("/download/agent.exe", func(w http.ResponseWriter, r *http.Request) {
-		http.ServeFile(w, r, env("AGENT_FILE", "/opt/remote-support/agent.exe"))
-	})
-	mux.HandleFunc("/download/agent-sha256", func(w http.ResponseWriter, r *http.Request) {
-		http.ServeFile(w, r, env("AGENT_SUM", "/opt/remote-support/agent.exe.sha256"))
+	// Platform-specific agent builds. Names are allowlisted so the path cannot
+	// escape the directory.
+	// request name -> {file on disk, name the browser should save}
+	type build struct{ file, save string }
+	downloads := map[string]build{
+		"agent.exe":         {"agent-windows.exe", "RemoteSupport-Agent.exe"},
+		"agent-macos-amd64": {"agent-macos-amd64", "RemoteSupport-Agent-macos-amd64"},
+		"agent-macos-arm64": {"agent-macos-arm64", "RemoteSupport-Agent-macos-arm64"},
+		"agent-linux-amd64": {"agent-linux-amd64", "RemoteSupport-Agent-linux-amd64"},
+		"agent-linux-arm64": {"agent-linux-arm64", "RemoteSupport-Agent-linux-arm64"},
+	}
+	mux.HandleFunc("/download/", func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimPrefix(r.URL.Path, "/download/")
+		sum := strings.HasSuffix(name, ".sha256")
+		name = strings.TrimSuffix(name, ".sha256")
+		b, ok := downloads[name]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		dir := env("AGENT_DIR", "/opt/remote-support")
+		if sum {
+			http.ServeFile(w, r, dir+"/"+b.file+".sha256")
+			return
+		}
+		w.Header().Set("Content-Disposition", "attachment; filename=\""+b.save+"\"")
+		if strings.HasSuffix(b.file, ".exe") {
+			w.Header().Set("Content-Type", "application/vnd.microsoft.portable-executable")
+		} else {
+			w.Header().Set("Content-Type", "application/octet-stream")
+		}
+		http.ServeFile(w, r, dir+"/"+b.file)
 	})
 	mux.HandleFunc("/ws/agent", func(w http.ResponseWriter, r *http.Request) { handleAgent(st, w, r) })
 	mux.HandleFunc("/ws/viewer", func(w http.ResponseWriter, r *http.Request) { cfg.handleViewer(st, w, r) })
@@ -362,14 +391,33 @@ func handleAgent(st *store, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var hello struct {
-		Code string `json:"code"`
-		Host string `json:"host"`
+		Code      string `json:"code"`
+		Host      string `json:"host"`
+		Control   bool   `json:"control"`
+		Clipboard bool   `json:"clipboard"`
 	}
 	if err := json.Unmarshal(msg, &hello); err != nil || len(hello.Code) != 6 {
 		conn.Close()
 		return
 	}
-	sess := &session{code: hello.Code, agent: conn, created: time.Now()}
+	// Keepalive: WriteControl is safe alongside the relay's writes.
+	stopPing := make(chan struct{})
+	defer close(stopPing)
+	go func() {
+		t := time.NewTicker(25 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-stopPing:
+				return
+			case <-t.C:
+				conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(5*time.Second))
+			}
+		}
+	}()
+
+	sess := &session{code: hello.Code, agent: conn, created: time.Now(),
+		control: hello.Control, clipboard: hello.Clipboard}
 	st.add(sess)
 	log.Printf("agent registered code=%s host=%s", hello.Code, hello.Host)
 	conn.SetReadDeadline(time.Time{})
@@ -443,6 +491,22 @@ func (c config) handleViewer(st *store, w http.ResponseWriter, r *http.Request) 
 		audit(c.auditPath, user, "viewer-disconnect", code)
 	}()
 	audit(c.auditPath, user, "viewer-connect", code)
+	stopViewerPing := make(chan struct{})
+	defer close(stopViewerPing)
+	go func() {
+		t := time.NewTicker(25 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-stopViewerPing:
+				return
+			case <-t.C:
+				conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(5*time.Second))
+			}
+		}
+	}()
+	caps, _ := json.Marshal(map[string]any{"t": "caps", "control": sess.control, "clipboard": sess.clipboard})
+	conn.WriteMessage(websocket.TextMessage, caps)
 
 	for {
 		mt, data, err := conn.ReadMessage()

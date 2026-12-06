@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -153,8 +154,11 @@ func run(url, once string) error {
 		return err
 	}
 	defer conn.Close()
-	hello, _ := json.Marshal(map[string]string{"code": once, "host": hostname(), "os": "windows"})
-	if err := conn.WriteMessage(websocket.TextMessage, hello); err != nil {
+	hello, _ := json.Marshal(map[string]any{
+		"code": once, "host": hostname(), "os": runtime.GOOS,
+		"control": controlSupported(), "clipboard": clipboardSupported(),
+	})
+	if err := newWriter(conn).text(hello); err != nil {
 		return err
 	}
 	st.set(func(s *state) { s.status = "connected — waiting for the technician to enter the code" })
@@ -162,6 +166,7 @@ func run(url, once string) error {
 }
 
 func session(conn *websocket.Conn) error {
+	w := newWriter(conn)
 	var viewing atomic.Bool
 	var sink = &fileSink{}
 	var clipMu sync.Mutex
@@ -197,7 +202,7 @@ func session(conn *websocket.Conn) error {
 					continue
 				}
 				msg, _ := json.Marshal(map[string]string{"t": "clip", "text": text})
-				if err := conn.WriteMessage(websocket.TextMessage, msg); err != nil {
+				if err := w.text(msg); err != nil {
 					return
 				}
 			}
@@ -254,7 +259,7 @@ func session(conn *websocket.Conn) error {
 				start, _ := msg["start"].(bool)
 				if !viewing.Load() {
 					ack, _ := json.Marshal(map[string]any{"t": "file", "ok": false, "error": "no active session"})
-					conn.WriteMessage(websocket.TextMessage, ack)
+					w.text(ack)
 					break
 				}
 				// Only the first chunk of a transfer may open the sink; a chunk
@@ -262,13 +267,13 @@ func session(conn *websocket.Conn) error {
 				// as a second (truncated) file.
 				if sink.f == nil && !start {
 					ack, _ := json.Marshal(map[string]any{"t": "file", "ok": false, "error": "no transfer in progress"})
-					conn.WriteMessage(websocket.TextMessage, ack)
+					w.text(ack)
 					break
 				}
 				if sink.f == nil {
 					if err := sink.start(name); err != nil {
 						ack, _ := json.Marshal(map[string]any{"t": "file", "ok": false, "error": err.Error()})
-						conn.WriteMessage(websocket.TextMessage, ack)
+						w.text(ack)
 						break
 					}
 					st.set(func(s *state) { s.status = "receiving file: " + name })
@@ -276,13 +281,13 @@ func session(conn *websocket.Conn) error {
 				path, n, err := sink.write(data, done)
 				if err != nil {
 					ack, _ := json.Marshal(map[string]any{"t": "file", "ok": false, "error": err.Error()})
-					conn.WriteMessage(websocket.TextMessage, ack)
+					w.text(ack)
 					sink.abort()
 					break
 				}
 				if done {
 					ack, _ := json.Marshal(map[string]any{"t": "file", "ok": true, "path": path, "bytes": n})
-					conn.WriteMessage(websocket.TextMessage, ack)
+					w.text(ack)
 					st.set(func(s *state) { s.status = "file saved to Downloads — session live" })
 				}
 			case "k":
@@ -313,7 +318,7 @@ func session(conn *websocket.Conn) error {
 			if err != nil {
 				continue
 			}
-			if err := conn.WriteMessage(websocket.BinaryMessage, data); err != nil {
+			if err := w.binary(data); err != nil {
 				return err
 			}
 		}

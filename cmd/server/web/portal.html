@@ -38,6 +38,7 @@ const codeEl=document.getElementById("code"), goEl=document.getElementById("go")
       statusEl=document.getElementById("status"), stage=document.getElementById("stage"),
       canvas=document.getElementById("screen"), ctx=canvas.getContext("2d");
 let ws=null, code=null, lastFromUser="", fileAbort=false;
+let caps={control:true, clipboard:true};
 const sendClipBtn=document.getElementById("sendclip"), getClipBtn=document.getElementById("getclip"),
       sendFileBtn=document.getElementById("sendfile"), fileInput=document.getElementById("fileinput");
 
@@ -68,6 +69,12 @@ function openViewer(){
     if(typeof ev.data==="string"){
       try{
         const m=JSON.parse(ev.data);
+        if(m.t==="caps"){
+          caps={control:!!m.control, clipboard:!!m.clipboard};
+          if(!caps.clipboard){ sendClipBtn.disabled=true; getClipBtn.disabled=true; }
+          if(!caps.control){ say("View-only session — keyboard and mouse control is not available on this platform.","err"); }
+          return;
+        }
         if(m.t==="file"){
           if(!m.ok) fileAbort=true;
           say(m.ok ? ("File saved on the user's machine: "+m.path) : ("File transfer failed: "+(m.error||"unknown error")),
@@ -97,7 +104,13 @@ function openViewer(){
   ws.onerror=()=>{ say("Session error.","err"); };
 }
 
-function send(obj){ if(ws && ws.readyState===1) ws.send(JSON.stringify(obj)); }
+function send(obj){
+  if(!ws || ws.readyState!==1) return;
+  // Input events are dropped when the agent reports no control support, so a
+  // mac/Linux view-only session cannot look like a broken one.
+  if(!caps.control && (obj.t==="m" || obj.t==="w" || obj.t==="k")) return;
+  ws.send(JSON.stringify(obj));
+}
 function pos(ev){
   const r=canvas.getBoundingClientRect();
   // The canvas keeps the remote aspect ratio (object-fit: contain), so map the

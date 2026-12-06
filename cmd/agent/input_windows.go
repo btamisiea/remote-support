@@ -186,3 +186,5 @@ func injectKey(key string, code int, down bool) {
 	}
 	sendKey(ki)
 }
+
+func controlSupported() bool { return true }

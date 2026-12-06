@@ -101,3 +101,5 @@ func setClipboardText(text string) error {
 }
 
 var _ = syscall.Errno(0)
+
+func clipboardSupported() bool { return true }
