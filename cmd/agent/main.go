@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"runtime"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -52,6 +53,8 @@ type state struct {
 	viewer   bool
 	lastErr  string
 	displays []Display
+	token    string
+	code0    string // code this process was started with (needed for resume)
 }
 
 var st = &state{status: "waiting for a technician"}
@@ -62,6 +65,7 @@ func (s *state) snapshot() map[string]any {
 	return map[string]any{
 		"code": s.code, "status": s.status, "viewer": s.viewer,
 		"error": s.lastErr, "host": hostname(), "displays": s.displays,
+		"elevated": isElevated(),
 	}
 }
 
@@ -93,14 +97,29 @@ func hostname() string {
 
 func main() {
 	server := flag.String("server", envOr("SUPPORT_SERVER", defaultServer), "server websocket URL, e.g. wss://support.example.com/ws/agent")
+	resume := flag.String("resume", "", "internal: code:token to resume an existing session elevated")
 	flag.Parse()
 
 	if *server == "" {
 		os.Exit(2)
 	}
 
-	openPage()
 	go servePage()
+	if *resume == "" {
+		openPage()
+	} else {
+		parts := strings.SplitN(*resume, ":", 2)
+		if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+			os.Exit(2)
+		}
+		st.set(func(s *state) { s.code0 = parts[0]; s.token = parts[1] })
+		st.set(func(s *state) { s.code = parts[0]; s.status = "restarting with administrator rights" })
+		if err := run(*server, parts[0]); err != nil {
+			st.set(func(s *state) { s.lastErr = err.Error() })
+			time.Sleep(3 * time.Second)
+		}
+		return
+	}
 
 	for {
 		c := code()
@@ -166,6 +185,27 @@ func pageHandler() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(st.snapshot())
 	})
+	mux.HandleFunc("/elevate", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method", http.StatusMethodNotAllowed)
+			return
+		}
+		st.mu.Lock()
+		code, token := st.code0, st.token
+		st.mu.Unlock()
+		if code == "" || token == "" {
+			http.Error(w, "no session", http.StatusBadRequest)
+			return
+		}
+		if err := elevateSelf(code + ":" + token); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.Write([]byte("elevating"))
+		// The elevated process reconnects with the same code and token; this
+		// lower-privilege instance steps aside once the server swaps sockets.
+		go func() { time.Sleep(3 * time.Second); os.Exit(0) }()
+	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write([]byte(pageHTML))
@@ -180,10 +220,18 @@ func run(url, once string) error {
 		return err
 	}
 	defer conn.Close()
-	hello, _ := json.Marshal(map[string]any{
+	st.set(func(s *state) { s.code0 = once })
+	helloMap := map[string]any{
 		"code": once, "host": hostname(), "os": runtime.GOOS,
 		"control": controlSupported(), "clipboard": clipboardSupported(),
-	})
+		"elevated": isElevated(),
+	}
+	st.mu.Lock()
+	if st.token != "" {
+		helloMap["resume"] = st.token
+	}
+	st.mu.Unlock()
+	hello, _ := json.Marshal(helloMap)
 	if err := newWriter(conn).text(hello); err != nil {
 		return err
 	}
@@ -319,6 +367,10 @@ func session(conn *websocket.Conn) error {
 			case "w":
 				dy, _ := msg["dy"].(float64)
 				injectWheel(int(dy))
+			case "token":
+				if tok, ok := msg["token"].(string); ok {
+					st.set(func(s *state) { s.token = tok })
+				}
 			case "clip":
 				if text, ok := msg["text"].(string); ok && len(text) <= 64*1024 {
 					if setClipboardText(text) == nil {
@@ -473,6 +525,13 @@ const pageHTML = `<!doctype html>
 <div class="code" id="code">------</div>
 <div class="status" id="status">starting…</div>
 <div class="err" id="err"></div>
+<div id="elevbox" style="margin-top:14px;display:none">
+  <button id="elevate" style="background:#1f6feb;border:0;border-radius:6px;color:#fff;
+    padding:9px 14px;font:inherit;font-size:13px;cursor:pointer">
+    Allow administrator access for this session</button>
+  <div class="warn" style="margin-top:6px">Windows will ask for permission (UAC). Only needed
+    if the technician must open administrator tools.</div>
+</div>
 <div class="warn">Keep this window open. Closing it does not end the session —
 the agent keeps running in the background.</div>
 </main>
@@ -486,5 +545,19 @@ async function tick(){
     document.getElementById('err').textContent=s.error||'';
   }catch(e){}
 }
-tick(); setInterval(tick, 1500);
+async function refreshElev(){
+  try{
+    const s=await (await fetch('/status',{cache:'no-store'})).json();
+    const box=document.getElementById('elevbox');
+    if (box) box.style.display = s.elevated ? 'none' : 'block';
+  }catch(e){}
+}
+document.getElementById('elevate')?.addEventListener('click', async ()=>{
+  try{
+    const r=await fetch('/elevate',{method:'POST'});
+    if(!r.ok) throw new Error(await r.text());
+    document.getElementById('status').textContent='Waiting for Windows permission…';
+  }catch(e){ document.getElementById('err').textContent=String(e); }
+});
+tick(); refreshElev(); setInterval(tick, 1500);
 </script></body></html>`

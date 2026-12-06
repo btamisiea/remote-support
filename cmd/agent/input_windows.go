@@ -18,24 +18,24 @@ const (
 	inputMouse    = 0
 	inputKeyboard = 1
 
-	mouseMove     = 0x0001
-	mouseDown     = 0x0002
-	mouseUp       = 0x0004
-	mouseWheel    = 0x0800
-	keyEventUp    = 0x0002
-	vkBack        = 0x08
-	vkTab         = 0x09
-	vkReturn      = 0x0D
-	vkShift       = 0x10
-	vkControl     = 0x11
-	vkMenu        = 0x12
-	vkEscape      = 0x1B
-	vkSpace       = 0x20
-	vkLeft        = 0x25
-	vkUp          = 0x26
-	vkRight       = 0x27
-	vkDown        = 0x28
-	vkLWin        = 0x5B
+	mouseMove  = 0x0001
+	mouseDown  = 0x0002
+	mouseUp    = 0x0004
+	mouseWheel = 0x0800
+	keyEventUp = 0x0002
+	vkBack     = 0x08
+	vkTab      = 0x09
+	vkReturn   = 0x0D
+	vkShift    = 0x10
+	vkControl  = 0x11
+	vkMenu     = 0x12
+	vkEscape   = 0x1B
+	vkSpace    = 0x20
+	vkLeft     = 0x25
+	vkUp       = 0x26
+	vkRight    = 0x27
+	vkDown     = 0x28
+	vkLWin     = 0x5B
 )
 
 type mouseInput struct {

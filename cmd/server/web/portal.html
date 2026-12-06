@@ -88,6 +88,10 @@ function openViewer(){
           if(!caps.control){ say("View-only session — keyboard and mouse control is not available on this platform.","err"); }
           return;
         }
+        if(m.t==="agent"){
+          say("The agent restarted with administrator rights — you can now use admin tools on the remote machine.","ok");
+          return;
+        }
         if(m.t==="displays"){
           const dd=document.getElementById("display");
           dd.innerHTML="";

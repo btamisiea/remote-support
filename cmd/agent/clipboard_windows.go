@@ -14,16 +14,16 @@ import (
 var (
 	kernel32 = windows.NewLazySystemDLL("kernel32.dll")
 
-	procOpenClipboard      = user32.NewProc("OpenClipboard")
-	procCloseClipboard     = user32.NewProc("CloseClipboard")
-	procEmptyClipboard     = user32.NewProc("EmptyClipboard")
-	procGetClipboardData   = user32.NewProc("GetClipboardData")
-	procSetClipboardData   = user32.NewProc("SetClipboardData")
-	procClipboardSequence  = user32.NewProc("GetClipboardSequenceNumber")
-	procGlobalAlloc        = kernel32.NewProc("GlobalAlloc")
-	procGlobalLock         = kernel32.NewProc("GlobalLock")
-	procGlobalUnlock       = kernel32.NewProc("GlobalUnlock")
-	procGlobalSize         = kernel32.NewProc("GlobalSize")
+	procOpenClipboard     = user32.NewProc("OpenClipboard")
+	procCloseClipboard    = user32.NewProc("CloseClipboard")
+	procEmptyClipboard    = user32.NewProc("EmptyClipboard")
+	procGetClipboardData  = user32.NewProc("GetClipboardData")
+	procSetClipboardData  = user32.NewProc("SetClipboardData")
+	procClipboardSequence = user32.NewProc("GetClipboardSequenceNumber")
+	procGlobalAlloc       = kernel32.NewProc("GlobalAlloc")
+	procGlobalLock        = kernel32.NewProc("GlobalLock")
+	procGlobalUnlock      = kernel32.NewProc("GlobalUnlock")
+	procGlobalSize        = kernel32.NewProc("GlobalSize")
 )
 
 const (

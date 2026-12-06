@@ -82,6 +82,8 @@ type session struct {
 	created   time.Time
 	control   bool
 	clipboard bool
+	token     string
+	replaced  bool
 	claimed   bool
 	claimedBy string
 	closed    bool
@@ -90,6 +92,14 @@ type session struct {
 type store struct {
 	mu       sync.Mutex
 	sessions map[string]*session
+}
+
+func randomToken() string {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		log.Fatal(err)
+	}
+	return hex.EncodeToString(b)
 }
 
 func newStore() *store { return &store{sessions: map[string]*session{}} }
@@ -411,6 +421,8 @@ func handleAgent(st *store, w http.ResponseWriter, r *http.Request) {
 		Host      string `json:"host"`
 		Control   bool   `json:"control"`
 		Clipboard bool   `json:"clipboard"`
+		Resume    string `json:"resume"` // set when the agent restarts elevated
+		Elevated  bool   `json:"elevated"`
 	}
 	if err := json.Unmarshal(msg, &hello); err != nil || len(hello.Code) != 6 {
 		conn.Close()
@@ -432,13 +444,46 @@ func handleAgent(st *store, w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 
+	// A resumed connection (agent restarted with administrator rights) takes
+	// over an existing session: the viewer stays connected and the old agent
+	// socket is closed.
+	if hello.Resume != "" {
+		if sess := st.get(hello.Code); sess != nil && sess.token == hello.Resume && sess.claimed {
+			sess.agentMu.Lock()
+			old := sess.agent
+			sess.agent = conn
+			sess.replaced = true
+			sess.agentMu.Unlock()
+			if old != nil {
+				old.WriteControl(websocket.CloseMessage, []byte("replaced"), time.Now().Add(2*time.Second))
+				old.Close()
+			}
+			sess.viewerMu.Lock()
+			if sess.viewer != nil {
+				sess.viewer.WriteMessage(websocket.TextMessage, []byte(`{"t":"agent","state":"elevated"}`))
+			}
+			sess.viewerMu.Unlock()
+			log.Printf("agent resumed elevated code=%s", hello.Code)
+			relayAgent(st, sess, conn)
+			return
+		}
+		conn.Close()
+		return
+	}
+
 	sess := &session{code: hello.Code, agent: conn, created: time.Now(),
-		control: hello.Control, clipboard: hello.Clipboard}
+		control: hello.Control, clipboard: hello.Clipboard, token: randomToken()}
 	st.add(sess)
 	log.Printf("agent registered code=%s host=%s", hello.Code, hello.Host)
 	conn.SetReadDeadline(time.Time{})
+	// The token authorises an elevated restart of this agent into this session.
+	conn.WriteMessage(websocket.TextMessage, []byte(`{"t":"token","token":"`+sess.token+`"}`))
 
-	// Relay agent frames to the viewer until either side closes.
+	relayAgent(st, sess, conn)
+}
+
+func relayAgent(st *store, sess *session, conn *websocket.Conn) {
+	defer conn.Close()
 	for {
 		mt, data, err := conn.ReadMessage()
 		if err != nil {
@@ -453,6 +498,12 @@ func handleAgent(st *store, w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	sess.agentMu.Lock()
+	replaced := sess.replaced
+	sess.agentMu.Unlock()
+	if replaced {
+		return // a newer agent socket owns this session now
+	}
 	sess.viewerMu.Lock()
 	if sess.viewer != nil {
 		sess.viewer.WriteMessage(websocket.CloseMessage, []byte("agent disconnected"))
@@ -460,7 +511,6 @@ func handleAgent(st *store, w http.ResponseWriter, r *http.Request) {
 	sess.viewerMu.Unlock()
 	st.remove(sess.code)
 	log.Printf("agent gone code=%s", sess.code)
-	conn.Close()
 }
 
 func (c config) handleViewer(st *store, w http.ResponseWriter, r *http.Request) {
