@@ -42,6 +42,7 @@ const codeEl=document.getElementById("code"), goEl=document.getElementById("go")
       statusEl=document.getElementById("status"), stage=document.getElementById("stage"),
       canvas=document.getElementById("screen"), ctx=canvas.getContext("2d");
 let ws=null, code=null, lastFromUser="", fileAbort=false;
+let frameCount=0, byteCount=0, fpsTimer=null;
 let caps={control:true, clipboard:true};
 const sendClipBtn=document.getElementById("sendclip"), getClipBtn=document.getElementById("getclip"),
       sendFileBtn=document.getElementById("sendfile"), fileInput=document.getElementById("fileinput");
@@ -68,7 +69,14 @@ function openViewer(){
   const proto=location.protocol==="https:"?"wss":"ws";
   ws=new WebSocket(`${proto}://${location.host}/ws/viewer?code=${encodeURIComponent(code)}`);
   ws.binaryType="arraybuffer";
-  ws.onopen=()=>{ say("Connected — waiting for the user's screen…","ok"); };
+  ws.onopen=()=>{
+    say("Connected — waiting for the user's screen…","ok");
+    clearInterval(fpsTimer);
+    fpsTimer=setInterval(()=>{
+      if(ws){ say(`Live — ${frameCount} fps · ${Math.round(byteCount/1024)} KB/s · control + clipboard active`,"ok"); }
+      frameCount=0; byteCount=0;
+    },1000);
+  };
   ws.onmessage=ev=>{
     if(typeof ev.data==="string"){
       try{
@@ -97,6 +105,7 @@ function openViewer(){
     img.onload=()=>{
       if(canvas.width!==img.width||canvas.height!==img.height){ canvas.width=img.width; canvas.height=img.height; }
       ctx.drawImage(img,0,0);
+      frameCount++; byteCount += ev.data.byteLength||0;
       stage.style.display="block"; canvas.focus();
       say("Live — mouse and keyboard are active; clipboard sync is on.","ok");
       sendClipBtn.disabled=false; sendFileBtn.disabled=false;
@@ -105,7 +114,8 @@ function openViewer(){
   };
   ws.onclose=()=>{ say("Session ended.","err"); goEl.disabled=false; ws=null;
     ghost.style.display="none";
-    sendClipBtn.disabled=true; getClipBtn.disabled=true; sendFileBtn.disabled=true; lastFromUser=""; };
+    sendClipBtn.disabled=true; getClipBtn.disabled=true; sendFileBtn.disabled=true; lastFromUser="";
+    clearInterval(fpsTimer); fpsTimer=null; };
   ws.onerror=()=>{ say("Session error.","err"); };
 }
 
