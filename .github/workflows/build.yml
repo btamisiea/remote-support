@@ -10,6 +10,10 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # Secrets cannot be referenced inside step `if` expressions; expose it as
+      # an env var and test that instead.
+      SIGNPATH_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -34,7 +38,7 @@ jobs:
       # project slug and policy live in the SignPath UI and are stored here as
       # repository secrets. The step is skipped until SIGNPATH_API_TOKEN exists.
       - name: Sign agent (SignPath)
-        if: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
+        if: ${{ env.SIGNPATH_TOKEN != '' }}
         uses: signpath/github-action-submit-signing-request@v1
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -47,7 +51,7 @@ jobs:
           output-artifact-directory: signed
 
       - name: Upload signed agent
-        if: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
+        if: ${{ env.SIGNPATH_TOKEN != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: agent-signed

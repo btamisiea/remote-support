@@ -38,8 +38,12 @@ func hostname() string {
 	return h
 }
 
+// defaultServer is empty in the public source; release builds set it with
+// -ldflags "-X main.defaultServer=wss://support.example.com/ws/agent".
+var defaultServer = ""
+
 func main() {
-	server := flag.String("server", envOr("SUPPORT_SERVER", ""), "server websocket URL, e.g. wss://support.example.com/ws/agent")
+	server := flag.String("server", envOr("SUPPORT_SERVER", defaultServer), "server websocket URL, e.g. wss://support.example.com/ws/agent")
 	flag.Parse()
 
 	if *server == "" {
