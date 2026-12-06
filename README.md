@@ -74,7 +74,7 @@ The agent enumerates the machine's displays and announces them to the viewer,
 which shows a **Display** selector when there is more than one. Switching
 streams that monitor and maps pointer coordinates into it: on Windows the agent
 converts viewer coordinates into absolute virtual-desktop coordinates with
-`MOUSEEVENTEVENTF_VIRTUALDESK`, so monitors at negative offsets (left or above
+`MOUSEEVENTF_VIRTUALDESK`, so monitors at negative offsets (left or above
 the primary) are handled correctly. Linux/macOS keep a single-display input
 model.
 
