@@ -26,6 +26,14 @@
  .meta{color:#9aa4b2;font-size:12px;margin-top:8px}
  .launchsteps{margin-top:10px;padding:10px 12px;border:1px solid #58a6ff;border-radius:8px;
    background:#0f1218;font-size:12.5px;color:#c9d1d9}
+ .smartscreen{margin-top:12px;border:1px solid #2a2f3a;border-radius:8px;padding:10px 12px;background:#0f1218}
+ .smartscreen summary{cursor:pointer;font-size:12.5px;color:#e6edf3;font-weight:600}
+ .sswrap{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:10px;align-items:start}
+ .sswrap svg{width:100%;height:auto;border-radius:6px}
+ .sswrap ol{margin:0;padding-left:18px;font-size:12.5px;color:#c9d1d9}
+ .sswrap li{margin:6px 0}
+ .ssnote{font-size:12px;color:#9aa4b2;margin:10px 0 0}
+ @media (max-width:640px){ .sswrap{grid-template-columns:1fr} }
  .launchsteps kbd{font-family:ui-monospace,monospace;background:#0d1117;border:1px solid #2a2f3a;
    border-radius:4px;padding:1px 5px}
  .sub{font-size:12.5px}
@@ -73,6 +81,34 @@
     <div class="meta">Windows 10 / 11 — downloads <b>Start-RemoteSupport.exe</b>. Run it; if Windows
       shows “More info”, choose <b>Run anyway</b>. <a href="/download/agent.exe">direct agent .exe</a>
       · <a href="/download/start.cmd">.cmd launcher</a></div>
+    <details class="smartscreen" id="smartscreen">
+      <summary>Seeing “Windows protected your PC”? Here is the one step</summary>
+      <div class="sswrap">
+        <svg viewBox="0 0 420 200" role="img" aria-label="SmartScreen dialog: click More info, then Run anyway">
+          <rect x="1" y="1" width="418" height="198" rx="6" fill="#f3f3f3" stroke="#8a8a8a"/>
+          <rect x="1" y="1" width="418" height="30" rx="6" fill="#e6e6e6" stroke="#8a8a8a"/>
+          <text x="14" y="21" font-size="12" fill="#202020">Windows protected your PC</text>
+          <circle cx="34" cy="70" r="16" fill="#0b5cad"/>
+          <text x="34" y="75" font-size="16" fill="#fff" text-anchor="middle">!</text>
+          <text x="60" y="66" font-size="11" fill="#202020">Microsoft Defender SmartScreen prevented an unrecognized app</text>
+          <text x="60" y="82" font-size="11" fill="#202020">from starting. Running this app might put your PC at risk.</text>
+          <text x="60" y="104" font-size="10" fill="#555">App:  Start-RemoteSupport.exe</text>
+          <text x="60" y="118" font-size="10" fill="#555">Publisher:  Unknown publisher</text>
+          <text x="14" y="150" font-size="11" fill="#0b5cad" text-decoration="underline">More info</text>
+          <rect x="250" y="160" width="150" height="26" rx="3" fill="#0b5cad"/>
+          <text x="325" y="177" font-size="11" fill="#fff" text-anchor="middle">Run anyway</text>
+          <rect x="176" y="160" width="64" height="26" rx="3" fill="#fff" stroke="#8a8a8a"/>
+          <text x="208" y="177" font-size="11" fill="#202020" text-anchor="middle">Don't run</text>
+        </svg>
+        <ol>
+          <li>Click <b>More info</b> (the link at the bottom left).</li>
+          <li>A <b>Run anyway</b> button appears — click it.</li>
+          <li>The agent opens its page with your six-digit code.</li>
+        </ol>
+      </div>
+      <p class="ssnote">This appears because the launcher is not code-signed yet, not because
+        anything is wrong with the download. The SHA-256 of every file is published next to it.</p>
+    </details>
     <div class="launchsteps" id="launchsteps" hidden>
       <b>Run the downloaded Start-RemoteSupport.exe</b> — click it in the download bar, or
       <kbd>Ctrl</kbd>+<kbd>J</kbd> → <b>Show in folder</b> and double-click. Windows may show
@@ -206,6 +242,7 @@
        primary.href = "/download/" + file;
        primary.textContent = "Download support agent";
        const steps = document.getElementById("launchsteps"); if (steps) steps.remove();
+       const ss = document.getElementById("smartscreen"); if (ss) ss.remove();
        const meta = primary.nextElementSibling; if (meta) meta.remove();
      }
    }
