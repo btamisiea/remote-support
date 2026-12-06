@@ -68,6 +68,16 @@ existing file (it appends ` (1)`, ` (2)`…), strips directories and characters
 Windows rejects, and acknowledges with the final path, which the viewer shows.
 Transfers are refused when no technician is attached.
 
+## Multiple monitors
+
+The agent enumerates the machine's displays and announces them to the viewer,
+which shows a **Display** selector when there is more than one. Switching
+streams that monitor and maps pointer coordinates into it: on Windows the agent
+converts viewer coordinates into absolute virtual-desktop coordinates with
+`MOUSEEVENTEVENTF_VIRTUALDESK`, so monitors at negative offsets (left or above
+the primary) are handled correctly. Linux/macOS keep a single-display input
+model.
+
 ## Session lifetime
 
 The agent starts when the user runs it and ends itself once a technician

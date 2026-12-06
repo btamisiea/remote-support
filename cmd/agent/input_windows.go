@@ -72,10 +72,13 @@ type keybdInputT struct {
 
 const inputSize = 40
 
-func screenSize() (int32, int32) {
-	w, _, _ := procGetSys.Call(0) // SM_CXSCREEN
-	h, _, _ := procGetSys.Call(1) // SM_CYSCREEN
-	return int32(w), int32(h)
+// Virtual desktop metrics: 76 = X, 77 = Y, 78 = width, 79 = height.
+func virtualDesktop() (x, y, w, h int32) {
+	xv, _, _ := procGetSys.Call(76)
+	yv, _, _ := procGetSys.Call(77)
+	wv, _, _ := procGetSys.Call(78)
+	hv, _, _ := procGetSys.Call(79)
+	return int32(xv), int32(yv), int32(wv), int32(hv)
 }
 
 func sendMouse(mi mouseInput) {
@@ -91,12 +94,37 @@ func sendKey(ki keybdInput) {
 // injectMouse moves to a normalized position and optionally presses a button.
 // When `hasButton` is false the event is a plain move.
 func injectMouse(nx, ny float64, button int, down bool, hasButton bool) {
-	sw, sh := screenSize()
-	x := int32(nx * float64(sw))
-	y := int32(ny * float64(sh))
-	flags := uint32(mouseMove | 0x8000 | 0x4000) // MOVE | ABSOLUTE
-	dx := x * 65535 / sw
-	dy := y * 65535 / sh
+	// The technician's coordinates are relative to the display being streamed.
+	// Convert to absolute coordinates over the whole virtual desktop, which is
+	// what Windows expects with MOUSEEVENTF_VIRTUALDESK.
+	d := Display{Width: 1920, Height: 1080}
+	if v, ok := activeDisplay.Load().(Display); ok {
+		d = v
+	}
+	vx, vy, vw, vh := virtualDesktop()
+	if vw < 2 {
+		vw = 2
+	}
+	if vh < 2 {
+		vh = 2
+	}
+	ax := float64(d.Left) + nx*float64(d.Width)
+	ay := float64(d.Top) + ny*float64(d.Height)
+	dx := int32((ax - float64(vx)) / float64(vw-1) * 65535)
+	dy := int32((ay - float64(vy)) / float64(vh-1) * 65535)
+	if dx < 0 {
+		dx = 0
+	}
+	if dx > 65535 {
+		dx = 65535
+	}
+	if dy < 0 {
+		dy = 0
+	}
+	if dy > 65535 {
+		dy = 65535
+	}
+	flags := uint32(mouseMove | 0x8000 | 0x4000) // MOVE | ABSOLUTE | VIRTUALDESK
 	mi := mouseInput{dx: dx, dy: dy, dwFlags: flags}
 	if hasButton {
 		switch button {

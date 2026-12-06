@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -25,6 +26,17 @@ import (
 	"github.com/kbinani/screenshot"
 	xdraw "golang.org/x/image/draw"
 )
+
+// Display is one monitor the agent can stream.
+type Display struct {
+	Index  int `json:"index"`
+	Left   int `json:"left"`
+	Top    int `json:"top"`
+	Width  int `json:"width"`
+	Height int `json:"height"`
+	X      int `json:"x"` // position in the virtual desktop, for the viewer
+	Y      int `json:"y"`
+}
 
 // errSessionEnded tells main to stop the process after a technician session.
 var errSessionEnded = errors.New("session ended by technician")
@@ -67,6 +79,8 @@ func code() string {
 	}
 	return fmt.Sprintf("%06d", v%1000000)
 }
+
+func itoa(n int) string { return strconv.Itoa(n) }
 
 func hostname() string {
 	h, err := os.Hostname()
@@ -179,6 +193,13 @@ func run(url, once string) error {
 func session(conn *websocket.Conn) error {
 	w := newWriter(conn)
 	var viewing atomic.Bool
+	displays := listDisplays()
+	current := 0
+	var currentBounds atomic.Value
+	if len(displays) > 0 {
+		currentBounds.Store(displays[0])
+		setInputDisplay(displays[0])
+	}
 	// Mouse moves are coalesced: only the newest position is applied, so a
 	// backlog of stale events cannot make the pointer lag behind the screen.
 	mouseCh := make(chan [4]float64, 1)
@@ -192,6 +213,11 @@ func session(conn *websocket.Conn) error {
 	stop := func() { once.Do(func() { close(done) }) }
 	// Never leave a half-written file or an open handle behind.
 	defer sink.abort()
+
+	// Tell the technician which monitors exist; the first is streamed by default.
+	if msg, err := json.Marshal(map[string]any{"t": "displays", "current": current, "list": displays}); err == nil {
+		w.text(msg)
+	}
 
 	// Clipboard sync, only while a viewer is attached.
 	go func() {
@@ -257,6 +283,15 @@ func session(conn *websocket.Conn) error {
 						s.status = "the technician disconnected"
 					}
 				})
+			case "display":
+				idxF, _ := msg["index"].(float64)
+				idx := int(idxF)
+				if idx >= 0 && idx < len(displays) {
+					current = idx
+					currentBounds.Store(displays[idx])
+					setInputDisplay(displays[idx])
+					st.set(func(s *state) { s.status = "streaming display " + itoa(idx+1) })
+				}
 			case "m":
 				x, _ := msg["x"].(float64)
 				y, _ := msg["y"].(float64)
@@ -359,7 +394,6 @@ func session(conn *websocket.Conn) error {
 
 	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
-	bounds := screenshot.GetDisplayBounds(0)
 	for {
 		select {
 		case <-done:
@@ -378,6 +412,8 @@ func session(conn *websocket.Conn) error {
 			if !viewing.Load() {
 				continue
 			}
+			d := currentBounds.Load().(Display)
+			bounds := image.Rect(d.Left, d.Top, d.Left+d.Width, d.Top+d.Height)
 			img, err := screenshot.CaptureRect(bounds)
 			if err != nil {
 				continue

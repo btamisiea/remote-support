@@ -34,6 +34,7 @@
   <button id="sendfile" class="ghost" type="button" disabled title="Send a file to the user's Downloads folder">Send file</button>
   <input id="fileinput" type="file" hidden>
   <span id="status">Ask the user for the six-digit code shown in their support agent.</span>
+  <select id="display" title="Monitor" hidden></select>
 </div>
 <div id="stage"><canvas id="screen"></canvas></div>
 <div id="ghost" aria-hidden="true"></div>
@@ -85,6 +86,18 @@ function openViewer(){
           caps={control:!!m.control, clipboard:!!m.clipboard};
           if(!caps.clipboard){ sendClipBtn.disabled=true; getClipBtn.disabled=true; }
           if(!caps.control){ say("View-only session — keyboard and mouse control is not available on this platform.","err"); }
+          return;
+        }
+        if(m.t==="displays"){
+          const dd=document.getElementById("display");
+          dd.innerHTML="";
+          (m.list||[]).forEach(d=>{
+            const o=document.createElement("option");
+            o.value=d.index; o.textContent="Display "+(d.index+1)+" ("+d.width+"×"+d.height+")";
+            if(d.index===m.current) o.selected=true;
+            dd.appendChild(o);
+          });
+          dd.hidden=(m.list||[]).length<2;
           return;
         }
         if(m.t==="file"){
@@ -158,6 +171,10 @@ canvas.addEventListener("mousemove", ev=>{
 });
 canvas.addEventListener("mousedown", ev=>{ canvas.focus(); const p=pos(ev); send({t:"m",x:p.x,y:p.y,btn:ev.button,down:1}); ev.preventDefault(); });
 canvas.addEventListener("mouseup", ev=>{ const p=pos(ev); send({t:"m",x:p.x,y:p.y,btn:ev.button,down:0}); });
+document.getElementById("display").addEventListener("change", ev=>{
+  send({t:"display", index: parseInt(ev.target.value,10)});
+  say("Switched monitor — the user's screen will update.","ok");
+});
 canvas.addEventListener("contextmenu", ev=>ev.preventDefault());
 canvas.addEventListener("wheel", ev=>{ send({t:"w",dy:ev.deltaY>0?1:-1}); ev.preventDefault(); }, {passive:false});
 canvas.tabIndex=0;
