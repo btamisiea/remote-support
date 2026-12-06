@@ -45,6 +45,15 @@ the user. It is unsigned, so Windows SmartScreen may warn on first run.
    back to the user's machine. Codes expire after 10 minutes and are single-use.
 5. Every login, claim and viewer connect/disconnect is appended to the audit log.
 
+## Clipboard
+
+Text clipboard sync runs only while a session is attached. The agent polls the
+Windows clipboard sequence number and sends changes to the viewer; the technician
+can push text with **Send clipboard**, or simply paste (Ctrl+V) into the viewer
+page. Text arriving from the user appears as **Copy user's text**. Ctrl+V is not
+forwarded as a keystroke on the remote desktop, so the technician's text is not
+overwritten by the user's own clipboard. Binary data and files are not synced.
+
 ## Not yet implemented
 
 - Public exposure: support.example.com currently resolves internally only; a

@@ -26,6 +26,8 @@
 <div id="bar">
   <input id="code" maxlength="6" inputmode="numeric" placeholder="000000" aria-label="one-time code">
   <button id="go">Connect</button>
+  <button id="sendclip" class="ghost" type="button" disabled title="Send your clipboard text to the user">Send clipboard</button>
+  <button id="getclip" class="ghost" type="button" disabled title="Copy the user's last clipboard text">Copy user's text</button>
   <span id="status">Ask the user for the six-digit code shown in their support agent.</span>
 </div>
 <div id="stage"><canvas id="screen"></canvas></div>
@@ -33,7 +35,8 @@
 const codeEl=document.getElementById("code"), goEl=document.getElementById("go"),
       statusEl=document.getElementById("status"), stage=document.getElementById("stage"),
       canvas=document.getElementById("screen"), ctx=canvas.getContext("2d");
-let ws=null, code=null;
+let ws=null, code=null, lastFromUser="";
+const sendClipBtn=document.getElementById("sendclip"), getClipBtn=document.getElementById("getclip");
 
 function say(msg, cls){ statusEl.textContent=msg; statusEl.className=cls||""; }
 
@@ -59,17 +62,28 @@ function openViewer(){
   ws.binaryType="arraybuffer";
   ws.onopen=()=>{ say("Connected — waiting for the user's screen…","ok"); };
   ws.onmessage=ev=>{
-    if(typeof ev.data==="string"){ return; }
+    if(typeof ev.data==="string"){
+      try{
+        const m=JSON.parse(ev.data);
+        if(m.t==="clip" && typeof m.text==="string"){
+          lastFromUser=m.text; getClipBtn.disabled=false;
+          say("Text received from the user — click “Copy user's text” to put it on your clipboard.","ok");
+        }
+      }catch(e){}
+      return;
+    }
     const blob=new Blob([ev.data],{type:"image/jpeg"});
     const img=new Image();
     img.onload=()=>{
       if(canvas.width!==img.width||canvas.height!==img.height){ canvas.width=img.width; canvas.height=img.height; }
       ctx.drawImage(img,0,0);
-      stage.style.display="block"; say("Live — you are viewing the user's desktop.","ok");
+      stage.style.display="block"; say("Live — mouse and keyboard are active; clipboard sync is on.","ok");
+      sendClipBtn.disabled=false;
     };
     img.src=URL.createObjectURL(blob);
   };
-  ws.onclose=()=>{ say("Session ended.","err"); goEl.disabled=false; ws=null; };
+  ws.onclose=()=>{ say("Session ended.","err"); goEl.disabled=false; ws=null;
+    sendClipBtn.disabled=true; getClipBtn.disabled=true; lastFromUser=""; };
   ws.onerror=()=>{ say("Session error.","err"); };
 }
 
@@ -85,6 +99,34 @@ canvas.addEventListener("mouseup", ev=>{ const p=pos(ev); send({t:"m",x:p.x,y:p.
 canvas.addEventListener("contextmenu", ev=>ev.preventDefault());
 canvas.addEventListener("wheel", ev=>{ send({t:"w",dy:ev.deltaY>0?1:-1}); ev.preventDefault(); }, {passive:false});
 canvas.tabIndex=0;
-canvas.addEventListener("keydown", ev=>{ send({t:"k",down:1,key:ev.key,code:ev.keyCode}); ev.preventDefault(); });
-canvas.addEventListener("keyup", ev=>{ send({t:"k",down:0,key:ev.key,code:ev.keyCode}); ev.preventDefault(); });
+canvas.addEventListener("keydown", ev=>{
+  // Let the browser's paste event carry clipboard text; do not also press
+  // Ctrl+V on the remote desktop, which would paste the user's own clipboard.
+  if((ev.ctrlKey||ev.metaKey) && ev.key.toLowerCase()==="v"){ return; }
+  send({t:"k",down:1,key:ev.key,code:ev.keyCode}); ev.preventDefault();
+});
+canvas.addEventListener("keyup", ev=>{
+  if((ev.ctrlKey||ev.metaKey) && ev.key.toLowerCase()==="v"){ return; }
+  send({t:"k",down:0,key:ev.key,code:ev.keyCode}); ev.preventDefault();
+});
+
+// Clipboard: explicit send button, plus a paste gesture over the viewer.
+async function sendClipboardText(){
+  try{
+    const text=await navigator.clipboard.readText();
+    if(!text){ say("Your clipboard is empty.","err"); return; }
+    send({t:"clip",text});
+    say("Clipboard sent to the user's machine.","ok");
+  }catch(e){ say("Browser blocked clipboard read — allow clipboard access or paste into the viewer.","err"); }
+}
+sendClipBtn.addEventListener("click", sendClipboardText);
+getClipBtn.addEventListener("click", async ()=>{
+  try{ await navigator.clipboard.writeText(lastFromUser); say("User's text copied to your clipboard.","ok"); }
+  catch(e){ say("Clipboard write blocked; select the text from the status line.","err"); }
+});
+document.addEventListener("paste", ev=>{
+  if(!ws || ws.readyState!==1) return;
+  const t=ev.clipboardData && ev.clipboardData.getData("text");
+  if(t){ send({t:"clip",text:t}); say("Pasted text sent to the user.","ok"); ev.preventDefault(); }
+});
 </script></body></html>

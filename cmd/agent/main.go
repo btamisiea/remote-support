@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"encoding/json"
+	"sync"
 	"flag"
 	"fmt"
 	"image"
@@ -99,7 +100,42 @@ func run(url, once string) error {
 
 func session(conn *websocket.Conn) error {
 	var viewing atomic.Bool
+	var clipMu sync.Mutex
+	var lastSeq uint32 = clipboardSequence()
 	done := make(chan struct{})
+
+	// Clipboard sync: push local changes to the technician, and apply text the
+	// technician sends. Runs only while a viewer is attached.
+	go func() {
+		ticker := time.NewTicker(700 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-ticker.C:
+				if !viewing.Load() {
+					continue
+				}
+				clipMu.Lock()
+				seq := clipboardSequence()
+				if seq == lastSeq {
+					clipMu.Unlock()
+					continue
+				}
+				lastSeq = seq
+				clipMu.Unlock()
+				text, err := getClipboardText()
+				if err != nil || text == "" || len(text) > 64*1024 {
+					continue
+				}
+				msg, _ := json.Marshal(map[string]string{"t": "clip", "text": text})
+				if err := conn.WriteMessage(websocket.TextMessage, msg); err != nil {
+					return
+				}
+			}
+		}
+	}()
 
 	// Input frames from the technician.
 	go func() {
@@ -128,6 +164,14 @@ func session(conn *websocket.Conn) error {
 			case "w":
 				dy, _ := msg["dy"].(float64)
 				injectWheel(int(dy))
+			case "clip":
+				if text, ok := msg["text"].(string); ok && len(text) <= 64*1024 {
+					if setClipboardText(text) == nil {
+						clipMu.Lock()
+						lastSeq = clipboardSequence() // do not echo it back
+						clipMu.Unlock()
+					}
+				}
 			case "k":
 				key, _ := msg["key"].(string)
 				codeF, _ := msg["code"].(float64)
