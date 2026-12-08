@@ -1,7 +1,7 @@
 # Per-user install of the remotesupport:// protocol handler.
 # No administrator rights: everything lives under %LOCALAPPDATA% and HKCU.
 $ErrorActionPreference = 'Stop'
-$base = 'https://support.bebt-tech.com'
+$base = 'https://support.example.com'
 $dir  = Join-Path $env:LOCALAPPDATA 'RemoteSupport'
 New-Item -ItemType Directory -Force -Path $dir | Out-Null
 
@@ -9,7 +9,7 @@ $script = Join-Path $dir 'start-agent.ps1'
 $body = @'
 param([string]$url)
 $ErrorActionPreference = 'Stop'
-$base = 'https://support.bebt-tech.com'
+$base = 'https://support.example.com'
 $dir  = Split-Path -Parent $MyInvocation.MyCommand.Path
 $agent = Join-Path $dir 'RemoteSupport-Agent.exe'
 
@@ -51,4 +51,4 @@ Set-ItemProperty -Path $cmd -Name '(Default)' -Value $run
 
 Write-Host ''
 Write-Host 'Installed. Clicking "Launch support agent" on the support page now starts the agent.' -ForegroundColor Green
-Write-Host 'Remove it any time with: iwr https://support.bebt-tech.com/download/uninstall.ps1 | iex'
+Write-Host 'Remove it any time with: iwr https://support.example.com/download/uninstall.ps1 | iex'

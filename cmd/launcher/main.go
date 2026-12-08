@@ -21,7 +21,7 @@ import (
 
 // defaultServer is empty in the public source; release builds set it with
 // -ldflags "-X main.defaultServer=https://support.example.com".
-var defaultServer = "https://support.bebt-tech.com"
+var defaultServer = "https://support.example.com"
 
 func main() {
 	base := strings.TrimRight(defaultServer, "/")
