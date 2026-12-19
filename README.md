@@ -26,9 +26,9 @@ docker run --rm -u $(id -u):$(id -g) -v "$PWD":/src -w /src -e HOME=/tmp golang:
 ```
 
 The agent is built as a GUI-subsystem binary with an embedded manifest
-(Win7–11, per-monitor DPI, asInvoker). It is unsigned until the SignPath
-Foundation workflow is enabled, so SmartScreen and some antivirus heuristics may
-warn on first run; a trusted signature is required for those to clear.
+(Win7–11, per-monitor DPI, asInvoker). Release builds are signed through the
+SignPath Foundation workflow when the repository signing secrets are configured;
+unsigned build artifacts remain available for development.
 
 ## Deploy (Linux + nginx)
 
@@ -102,8 +102,49 @@ page. Text arriving from the user appears as **Copy user's text**. Ctrl+V is not
 forwarded as a keystroke on the remote desktop, so the technician's text is not
 overwritten by the user's own clipboard. Binary data and files are not synced.
 
+## Code signing
+
+Release Windows binaries are signed with the **SignPath Foundation** free
+open-source signing program.
+
+### Code signing policy
+
+**Free code signing provided by SignPath.io, certificate by SignPath Foundation.**
+
+- **Author / approver:** Brandon Tamisiea (project maintainer)
+- **Reviewer:** release pull-request reviewer
+- **Signing approval:** every release signing request is manually approved in SignPath.
+- **Privacy:** see [PRIVACY.md](PRIVACY.md).
+
+### SignPath setup
+
+1. Apply to the [SignPath Foundation](https://signpath.org/apply) and add
+   GitHub.com as a trusted build system.
+2. Create the SignPath project `remote-support` with:
+   - signing policy `release-signing`
+   - artifact configuration slug `windows-binaries`
+     (import `.signpath/artifact-configuration.xml`, which signs both
+     `agent-windows.exe` and `Start-RemoteSupport.exe`)
+3. Add these GitHub repository secrets:
+   - `SIGNPATH_API_TOKEN`
+   - `SIGNPATH_ORGANIZATION_ID`
+4. The `build` workflow stages both Windows executables into one ZIP, submits a
+   single SignPath request, verifies that both signed files are returned, and
+   uploads `windows-binaries-signed` with SHA-256 files. Without the secrets the
+   signing step is skipped.
+
+### Deployment of signed binaries
+
+Replace the deployed files with the signed versions and regenerate checksums:
+
+```bash
+install -m 755 agent-windows.exe /opt/remote-support/agent-windows.exe
+install -m 755 Start-RemoteSupport.exe /opt/remote-support/Start-RemoteSupport.exe
+sha256sum /opt/remote-support/agent-windows.exe | awk '{print $1"  agent-windows.exe"}' > /opt/remote-support/agent-windows.exe.sha256
+sha256sum /opt/remote-support/Start-RemoteSupport.exe | awk '{print $1"  Start-RemoteSupport.exe"}' > /opt/remote-support/Start-RemoteSupport.exe.sha256
+```
+
 ## Not yet implemented
 
 - Public exposure: support.example.com currently resolves internally only; a
   public A record plus ASA NAT/ACL is required for outside users.
-- Code signing for the agent, clipboard/file transfer, multi-monitor selection.

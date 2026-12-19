@@ -36,34 +36,56 @@ jobs:
           cd dist && for f in *; do sha256sum "$f" > "$f.sha256"; done
 
       - name: Upload unsigned agents
-        id: agent
         uses: actions/upload-artifact@v4
         with:
           name: agents-unsigned
           path: dist/
 
-      # Requires the SignPath Foundation onboarding to be complete: org id,
-      # project slug and policy live in the SignPath UI and are stored here as
-      # repository secrets. The step is skipped until SIGNPATH_API_TOKEN exists.
-      - name: Sign agent (SignPath)
+      - name: Stage Windows binaries for signing
+        run: |
+          mkdir -p signing
+          cp dist/agent-windows.exe dist/Start-RemoteSupport.exe signing/
+
+      # upload-artifact produces a ZIP; .signpath/artifact-configuration.xml
+      # has a <zip-file> root that signs both PE files.
+      - name: Upload Windows binaries for SignPath
+        id: signing
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-binaries-unsigned
+          path: signing/
+
+      # Requires SignPath Foundation onboarding to be complete: organization id,
+      # project slug, policy and artifact-configuration slug live in the
+      # SignPath UI and are stored as repository secrets. Skipped until
+      # SIGNPATH_API_TOKEN exists, so forks/builds without secrets still work.
+      - name: Sign Windows binaries (SignPath)
         if: ${{ env.SIGNPATH_TOKEN != '' }}
-        uses: signpath/github-action-submit-signing-request@v1
+        uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
           project-slug: remote-support
           signing-policy-slug: release-signing
-          artifact-configuration-slug: exe
-          github-artifact-id: ${{ steps.agent.outputs.artifact-id }}
+          artifact-configuration-slug: windows-binaries
+          github-artifact-id: ${{ steps.signing.outputs.artifact-id }}
           wait-for-completion: true
           output-artifact-directory: signed
 
-      - name: Upload signed agent
+      - name: Verify signed Windows binaries and write hashes
+        if: ${{ env.SIGNPATH_TOKEN != '' }}
+        run: |
+          ls -l signed
+          test -f signed/agent-windows.exe
+          test -f signed/Start-RemoteSupport.exe
+          (cd signed && for f in *.exe; do sha256sum "$f" > "$f.sha256"; done)
+
+      - name: Upload signed Windows binaries
         if: ${{ env.SIGNPATH_TOKEN != '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: agent-signed
-          path: signed/agent-windows.exe
+          name: windows-binaries-signed
+          path: signed/
 
       - uses: actions/upload-artifact@v4
         with:
