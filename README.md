@@ -26,9 +26,9 @@ docker run --rm -u $(id -u):$(id -g) -v "$PWD":/src -w /src -e HOME=/tmp golang:
 ```
 
 The agent is built as a GUI-subsystem binary with an embedded manifest
-(Win7–11, per-monitor DPI, asInvoker). Release builds are signed through the
-SignPath Foundation workflow when the repository signing secrets are configured;
-unsigned build artifacts remain available for development.
+(Win7–11, per-monitor DPI, asInvoker). Release builds use the SignPath
+Foundation workflow and are signed once the repository signing secrets are
+configured; until then, build artifacts remain unsigned.
 
 ## Deploy (Linux + nginx)
 
@@ -104,8 +104,10 @@ overwritten by the user's own clipboard. Binary data and files are not synced.
 
 ## Code signing
 
-Release Windows binaries are signed with the **SignPath Foundation** free
-open-source signing program.
+Release Windows binaries are built in GitHub Actions. The workflow signs them
+through the **SignPath Foundation** free open-source signing program once the
+repository signing secrets are configured. Until that onboarding is complete,
+published releases are unsigned.
 
 ### Code signing policy
 
